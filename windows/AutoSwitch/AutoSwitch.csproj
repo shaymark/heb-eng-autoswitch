@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>AutoSwitch</AssemblyName>
     <RootNamespace>AutoSwitch</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Product>AutoSwitch</Product>
     <Description>Auto-fix text typed in the wrong Hebrew/English keyboard layout</Description>
     <PublishSingleFile>true</PublishSingleFile>
@@ -19,6 +19,7 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="AutoSwitch.Tests" />
     <None Include="autoswitch_core.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('autoswitch_core.dll')" />
   </ItemGroup>
 </Project>

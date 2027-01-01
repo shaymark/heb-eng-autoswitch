@@ -73,13 +73,18 @@ internal sealed class CoreNative : IDisposable
         }
     }
 
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     private static CoreAction Decode(IntPtr ptr)
     {
         if (ptr == IntPtr.Zero) return new CoreAction();
         try
         {
             var json = Marshal.PtrToStringUTF8(ptr) ?? "{\"type\":\"none\"}";
-            return JsonSerializer.Deserialize<CoreAction>(json) ?? new CoreAction();
+            return JsonSerializer.Deserialize<CoreAction>(json, JsonOptions) ?? new CoreAction();
         }
         finally
         {

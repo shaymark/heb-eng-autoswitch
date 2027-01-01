@@ -280,3 +280,64 @@ fn two_letter_words_are_not_auto_switched() {
     let d = detect("kz", Layout::English, Trigger::Boundary, &cfg());
     assert!(!d.should_switch, "{d:?}");
 }
+
+fn apply_replace(document: &str, delete: usize, insert: &str) -> String {
+    let mut chars: Vec<char> = document.chars().collect();
+    let keep = chars.len().saturating_sub(delete);
+    chars.truncate(keep);
+    chars.extend(insert.chars());
+    chars.into_iter().collect()
+}
+
+#[test]
+fn replacement_rewrites_the_already_typed_wrong_word() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    let mut document = String::new();
+    for ch in "akuo".chars() {
+        document.push(ch);
+        if let Action::Replace { delete, insert, layout, original } = e.on_char(ch) {
+            assert_eq!(original, "akuo");
+            assert_eq!(delete, 4);
+            assert_eq!(insert, "שלום");
+            assert_eq!(layout, "he");
+            document = apply_replace(&document, delete, &insert);
+        }
+    }
+    assert_eq!(document, "שלום");
+}
+
+#[test]
+fn replacement_at_space_rewrites_short_word_and_keeps_the_space() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    let mut document = String::new();
+    for ch in "tbh ".chars() {
+        document.push(ch);
+        if let Action::Replace { delete, insert, .. } = e.on_char(ch) {
+            document = apply_replace(&document, delete, &insert);
+        }
+    }
+    assert_eq!(document, "אני ");
+}
+
+#[test]
+fn undo_restores_the_original_wrong_layout_text() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    let mut document = String::new();
+    for ch in "akuo".chars() {
+        document.push(ch);
+        if let Action::Replace { delete, insert, .. } = e.on_char(ch) {
+            document = apply_replace(&document, delete, &insert);
+        }
+    }
+    match e.on_backspace() {
+        Action::Undo { delete, insert, layout } => {
+            document = apply_replace(&document, delete, &insert);
+            assert_eq!(layout, "en");
+        }
+        other => panic!("expected undo, got {other:?}"),
+    }
+    assert_eq!(document, "akuo");
+}

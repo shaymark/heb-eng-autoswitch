@@ -4,36 +4,45 @@ namespace AutoSwitch;
 
 internal static class TextInjector
 {
-    public static void Apply(CoreAction action)
+    public static bool Apply(CoreAction action)
     {
-        if (action.type is not ("replace" or "undo")) return;
-        DeleteBackward(action.delete);
-        TypeText(action.insert ?? "");
+        if (action.type is not ("replace" or "undo")) return false;
+        var deleted = DeleteBackward(action.delete);
+        var typed = TypeText(action.insert ?? "");
         if (!string.IsNullOrEmpty(action.layout))
         {
             LayoutSwitcher.Select(action.layout);
         }
+        return deleted && typed;
     }
 
-    public static void DeleteBackward(int count)
+    public static bool DeleteBackward(int count)
     {
+        if (count <= 0) return true;
+        var ok = true;
         for (var i = 0; i < count; i++)
         {
-            SendVk(NativeMethods.VK_BACK, false);
-            SendVk(NativeMethods.VK_BACK, true);
+            ok &= SendVk(NativeMethods.VK_BACK, false);
+            ok &= SendVk(NativeMethods.VK_BACK, true);
         }
+        return ok;
     }
 
-    public static void TypeText(string text)
+    public static bool TypeText(string text)
     {
+        if (string.IsNullOrEmpty(text)) return true;
+        var ok = true;
         foreach (var ch in text)
         {
-            SendUnicode(ch, false);
-            SendUnicode(ch, true);
+            // KEYEVENTF_UNICODE inserts the character itself, independent of
+            // the active keyboard layout.
+            ok &= SendUnicode(ch, false);
+            ok &= SendUnicode(ch, true);
         }
+        return ok;
     }
 
-    private static void SendVk(int vk, bool up)
+    private static bool SendVk(int vk, bool up)
     {
         var input = new NativeMethods.INPUT
         {
@@ -48,10 +57,10 @@ internal static class TextInjector
                 }
             }
         };
-        NativeMethods.SendInput(1, [input], Marshal.SizeOf<NativeMethods.INPUT>());
+        return Send(input);
     }
 
-    private static void SendUnicode(char ch, bool up)
+    private static bool SendUnicode(char ch, bool up)
     {
         var input = new NativeMethods.INPUT
         {
@@ -67,6 +76,12 @@ internal static class TextInjector
                 }
             }
         };
-        NativeMethods.SendInput(1, [input], Marshal.SizeOf<NativeMethods.INPUT>());
+        return Send(input);
+    }
+
+    private static bool Send(NativeMethods.INPUT input)
+    {
+        var sent = NativeMethods.SendInput(1, [input], Marshal.SizeOf<NativeMethods.INPUT>());
+        return sent == 1;
     }
 }

@@ -43,6 +43,9 @@ internal static class NativeMethods
         public IntPtr dwExtraInfo;
     }
 
+    // On x64 the native INPUT union is 32 bytes because MOUSEINPUT is larger
+    // than KEYBDINPUT. Omitting MOUSEINPUT makes Marshal.SizeOf(INPUT) 32
+    // instead of 40, and SendInput rejects every call with ERROR_INVALID_PARAMETER.
     [StructLayout(LayoutKind.Sequential)]
     public struct INPUT
     {
@@ -53,7 +56,20 @@ internal static class NativeMethods
     [StructLayout(LayoutKind.Explicit)]
     public struct InputUnion
     {
+        [FieldOffset(0)] public MOUSEINPUT mi;
         [FieldOffset(0)] public KEYBDINPUT ki;
+        [FieldOffset(0)] public HARDWAREINPUT hi;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -64,6 +80,14 @@ internal static class NativeMethods
         public uint dwFlags;
         public uint time;
         public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct HARDWAREINPUT
+    {
+        public uint uMsg;
+        public ushort wParamL;
+        public ushort wParamH;
     }
 
     [StructLayout(LayoutKind.Sequential)]

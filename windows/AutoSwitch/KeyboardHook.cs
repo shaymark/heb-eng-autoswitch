@@ -7,6 +7,7 @@ internal sealed class KeyboardHook : IDisposable
 {
     private readonly CoreNative _core;
     private readonly NativeMethods.LowLevelKeyboardProc _proc;
+    private readonly SynchronizationContext? _ui;
     private IntPtr _hook;
     private bool _injecting;
 
@@ -14,6 +15,7 @@ internal sealed class KeyboardHook : IDisposable
     {
         _core = core;
         _proc = HookCallback;
+        _ui = SynchronizationContext.Current;
     }
 
     public void Start()
@@ -31,10 +33,10 @@ internal sealed class KeyboardHook : IDisposable
         _core.SetLayout(layout);
         if (TryGetSelectedText(out var selected) && selected.Length > 1)
         {
-            Apply(_core.ConvertSelection(selected, layout));
+            QueueApply(_core.ConvertSelection(selected, layout));
             return;
         }
-        Apply(_core.ConvertLast());
+        QueueApply(_core.ConvertLast());
     }
 
     public void Dispose()
@@ -90,7 +92,7 @@ internal sealed class KeyboardHook : IDisposable
                 var undo = _core.OnBackspace();
                 if (undo.type == "undo")
                 {
-                    Apply(undo);
+                    QueueApply(undo);
                     return (IntPtr)1;
                 }
                 return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
@@ -109,17 +111,31 @@ internal sealed class KeyboardHook : IDisposable
                 var action = _core.OnChar(text);
                 if (action.type is "replace" or "undo")
                 {
-                    // Let the current character land, then rewrite the token.
-                    var snapshot = action;
-                    Task.Run(async () =>
-                    {
-                        await Task.Delay(12);
-                        Apply(snapshot);
-                    });
+                    // Let the triggering character land, then delete the whole
+                    // wrong token and retype the converted text.
+                    QueueApply(action);
                 }
             }
         }
         return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
+    }
+
+    private void QueueApply(CoreAction action)
+    {
+        void Run()
+        {
+            Thread.Sleep(20);
+            Apply(action);
+        }
+
+        if (_ui != null)
+        {
+            _ui.Post(_ => Run(), null);
+        }
+        else
+        {
+            Task.Run(Run);
+        }
     }
 
     private void Apply(CoreAction action)
