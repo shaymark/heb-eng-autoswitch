@@ -114,16 +114,9 @@ pub fn convert_char(c: char, from: Layout, to: Layout) -> char {
             }
         }
         (Layout::Hebrew, Layout::English) => {
-            if let Some(en) = he_to_en_char(c) {
-                en
-            } else if c.is_ascii_uppercase() {
-                // Shift+letter on classic Hebrew layout already produced Latin.
-                c
-            } else if c.is_ascii_lowercase() {
-                c
-            } else {
-                c
-            }
+            // Unmapped characters stay as typed. Shift+letter on the classic
+            // Hebrew layout already produced a Latin capital.
+            he_to_en_char(c).unwrap_or(c)
         }
         _ => c,
     }

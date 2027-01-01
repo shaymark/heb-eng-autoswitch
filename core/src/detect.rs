@@ -141,7 +141,10 @@ fn pure_script(token: &str, layout: Layout) -> bool {
 fn letter_len(token: &str) -> usize {
     token
         .chars()
-        .filter(|c| c.is_alphabetic() || crate::layout::is_hebrew_letter(*c) || matches!(c, ',' | '.' | ';' | '\'' | '/' | '[' | ']' | '`'))
+        .filter(|c| {
+            crate::layout::is_token_char(*c, Layout::English)
+                || crate::layout::is_token_char(*c, Layout::Hebrew)
+        })
         .count()
 }
 
@@ -353,6 +356,12 @@ pub fn convert_run(
     let mut converted_words = Vec::new();
     for word in words {
         let detection = detect_with_context(word, current, Trigger::Boundary, config, context);
+        // A word that is already real text in the active layout means this run
+        // is not a wrong-layout phrase. Converting it would undo a correction,
+        // for example turning "hello" back into יקךךם.
+        if detection.reason == "current-is-word" && pure_script(word, current) {
+            return None;
+        }
         current_sum += detection.current_score;
         converted_sum += detection.converted_score;
         converted_words.push(convert_text(word, current, current.other()));

@@ -379,6 +379,43 @@ fn letter_key_punctuation_stays_inside_the_word() {
 }
 
 #[test]
+fn first_word_after_correct_typing_still_converts() {
+    let intended = "שלום מה שלומך היום hello how are you today";
+    let mut e = Engine::new();
+    let mut layout = Layout::Hebrew;
+    e.set_layout(layout);
+    let mut doc = String::new();
+    for ch in intended.chars() {
+        let produced = if ch == ' ' {
+            ' '
+        } else if ch.is_ascii_alphabetic() {
+            if layout == Layout::English {
+                ch
+            } else {
+                convert_text(&ch.to_string(), Layout::English, Layout::Hebrew)
+                    .chars()
+                    .next()
+                    .unwrap()
+            }
+        } else if layout == Layout::Hebrew {
+            ch
+        } else {
+            convert_text(&ch.to_string(), Layout::Hebrew, Layout::English)
+                .chars()
+                .next()
+                .unwrap()
+        };
+        doc.push(produced);
+        if let Action::Replace { delete, insert, layout: next, .. } = e.on_char(produced) {
+            doc = apply_replace(&doc, delete, &insert);
+            layout = if next == "he" { Layout::Hebrew } else { Layout::English };
+            e.set_layout(layout);
+        }
+    }
+    assert_eq!(doc, intended);
+}
+
+#[test]
 fn multi_word_run_converts_together() {
     let mut e = Engine::new();
     e.set_layout(Layout::Hebrew);

@@ -69,7 +69,9 @@ internal sealed class KeyboardHook : IDisposable
     private IntPtr MouseCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
         // A click ends the multi-word window. Never block the mouse hook.
-        if (nCode >= 0 && (wParam == (IntPtr)0x0201 || wParam == (IntPtr)0x0204 || wParam == (IntPtr)0x0207))
+        if (nCode >= 0 && (wParam == (IntPtr)NativeMethods.WM_LBUTTONDOWN
+            || wParam == (IntPtr)NativeMethods.WM_RBUTTONDOWN
+            || wParam == (IntPtr)NativeMethods.WM_MBUTTONDOWN))
         {
             _core.Reset();
             _pipeline.ResetHolds();
@@ -85,7 +87,7 @@ internal sealed class KeyboardHook : IDisposable
         }
 
         var isDown = wParam == NativeMethods.WM_KEYDOWN || wParam == NativeMethods.WM_SYSKEYDOWN;
-        var isUp = wParam == NativeMethods.WM_KEYUP || wParam == (IntPtr)0x0105;
+        var isUp = wParam == NativeMethods.WM_KEYUP || wParam == NativeMethods.WM_SYSKEYUP;
         if (!isDown && !isUp)
         {
             return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
@@ -249,11 +251,12 @@ internal sealed class KeyboardHook : IDisposable
             var follow = _core.OnChar(text);
             if (follow.type is "replace" or "undo")
             {
-                var keys = new[] { record };
+                // The replayed key may finish a longer word. Use the same key
+                // snapshot the normal replacement path uses.
                 ApplyNow(new PendingReplacement
                 {
                     Action = follow,
-                    Keys = keys,
+                    Keys = _pipeline.KeysFor(follow),
                     LayoutBefore = layout
                 });
                 layout = follow.layout ?? _replayLayout;

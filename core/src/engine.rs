@@ -26,10 +26,6 @@ pub enum Action {
 }
 
 impl Action {
-    pub fn none() -> Self {
-        Action::None
-    }
-
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).unwrap_or_else(|_| "{\"type\":\"none\"}".to_string())
     }
@@ -133,54 +129,25 @@ impl Engine {
     }
 
     fn on_boundary(&mut self, ch: char) -> Action {
-        if ch == ' ' && !self.current.is_empty() && !self.run.is_empty() {
-            let mut words = self.run.clone();
-            words.push(self.current.clone());
-            if words.len() > 4 {
-                words.remove(0);
+        // A space can finish a short run of words that only make sense together.
+        // Try that before the single-word decision so an ambiguous word such as
+        // "are" can still convert with its neighbors.
+        if ch == ' ' && !self.current.is_empty() {
+            self.run.push(self.current.clone());
+            if self.run.len() > 4 {
+                self.run.remove(0);
             }
-            if let Some(converted) = crate::detect::convert_run(
-                &words,
-                self.layout,
-                &self.config,
-                true,
-            ) {
-                self.current = words.join(" ");
-                let action = self.apply_replace(converted, self.layout.other(), Some(ch), true);
-                self.prev_converted = true;
-                self.run.clear();
+            if let Some(action) = self.replace_run(ch) {
                 return action;
             }
+        } else {
+            self.run.clear();
         }
 
         let action = self.evaluate(Trigger::Boundary, Some(ch), true);
         if !matches!(action, Action::None) {
             self.run.clear();
             return action;
-        }
-        if ch == ' ' && !self.current.is_empty() {
-            self.run.push(self.current.clone());
-            if self.run.len() > 4 {
-                self.run.remove(0);
-            }
-            let chars: usize = self.run.iter().map(|w| w.chars().count()).sum::<usize>() + self.run.len().saturating_sub(1);
-            if chars <= 48 {
-                if let Some(converted) = crate::detect::convert_run(
-                    &self.run,
-                    self.layout,
-                    &self.config,
-                    self.other_language_context(),
-                ) {
-                    let original = self.run.join(" ");
-                    self.current = original;
-                    let action = self.apply_replace(converted, self.layout.other(), Some(ch), true);
-                    self.prev_converted = true;
-                    self.run.clear();
-                    return action;
-                }
-            }
-        } else {
-            self.run.clear();
         }
         if !self.current.is_empty() {
             self.committed = Some(Committed {
@@ -190,6 +157,27 @@ impl Engine {
         }
         self.current.clear();
         Action::None
+    }
+
+    fn replace_run(&mut self, boundary: char) -> Option<Action> {
+        if self.run.len() < 2 {
+            return None;
+        }
+        let chars = self.run.iter().map(|w| w.chars().count()).sum::<usize>()
+            + self.run.len().saturating_sub(1);
+        if chars > 48 {
+            return None;
+        }
+        let converted = crate::detect::convert_run(
+            &self.run,
+            self.layout,
+            &self.config,
+            self.other_language_context(),
+        )?;
+        self.current = self.run.join(" ");
+        let action = self.apply_replace(converted, self.layout.other(), Some(boundary), true);
+        self.prev_converted = true;
+        Some(action)
     }
 
     pub fn disarm_undo(&mut self) {
@@ -304,6 +292,8 @@ impl Engine {
         });
         self.undo_armed = true;
         self.layout = target;
+        // Words typed before the switch belong to the previous layout.
+        self.run.clear();
         self.committed = Some(Committed {
             text: converted.clone(),
             boundary: used_boundary,
