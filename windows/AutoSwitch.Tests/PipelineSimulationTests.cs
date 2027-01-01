@@ -214,6 +214,9 @@ internal sealed class PipelineSimulator
             {
                 Release(pendingUps.Dequeue());
                 if (flush) FlushAfterDelivery();
+                // The flush may have switched the layout. Translate the key
+                // again so a following press is not delivered as the old layout.
+                stroke = StrokeFor(intended, Field.Layout);
             }
             Press(stroke);
             if (autoRepeatEvery > 0 && n % autoRepeatEvery == 0)
@@ -323,6 +326,7 @@ internal sealed class PipelineSimulator
             _engine.SetLayout(pending.Action.layout);
         }
 
+        // Replay only after the layout switch from the replacement is in effect.
         foreach (var stroke in Pipeline.TakeReplay())
         {
             if (stroke.Vk == NativeMethods.VK_BACK)

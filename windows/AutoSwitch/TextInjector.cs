@@ -89,7 +89,12 @@ internal static class TextInjector
     {
         if (keys.Count == 0) return true;
         var predicted = InputEvents.Predict(keys, layout);
-        if (predicted.Length == keys.Count && keys.All(k => LayoutMap.ScanForVirtualKey(k.Vk) != 0 || k.Scan != 0))
+        // Scancodes follow whatever layout the foreground thread currently has.
+        // If the switch is not confirmed, type the target-layout characters
+        // instead of letting the old layout produce the wrong letters.
+        var layoutReady = LayoutSwitcher.CurrentLayout() == layout
+            || LayoutSwitcher.SelectAndConfirm(layout);
+        if (layoutReady && predicted.Length == keys.Count && keys.All(k => LayoutMap.ScanForVirtualKey(k.Vk) != 0 || k.Scan != 0))
         {
             var events = InputEvents.ForScancodeReplay(keys);
             var sent = Send(events, out var error);

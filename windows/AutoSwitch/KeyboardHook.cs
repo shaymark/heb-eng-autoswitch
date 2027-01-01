@@ -10,6 +10,7 @@ internal sealed class KeyboardHook : IDisposable
     private readonly NativeMethods.LowLevelKeyboardProc _proc;
     private readonly System.Windows.Forms.Timer _applyTimer;
     private IntPtr _hook;
+    private string _replayLayout = "en";
 
     public KeyboardHook(CoreNative core)
     {
@@ -181,6 +182,7 @@ internal sealed class KeyboardHook : IDisposable
         if (!string.IsNullOrEmpty(pending.Action.layout))
         {
             _core.SetLayout(pending.Action.layout);
+            _replayLayout = pending.Action.layout;
         }
     }
 
@@ -189,7 +191,13 @@ internal sealed class KeyboardHook : IDisposable
         var replay = _pipeline.TakeReplay();
         if (replay.Count == 0) return;
 
-        var layout = LayoutSwitcher.CurrentLayout() ?? "en";
+        // Queued keys must be typed only after the foreground thread has
+        // actually switched. Scancodes sent earlier follow the old layout.
+        var layout = _replayLayout;
+        if (!LayoutSwitcher.SelectAndConfirm(layout))
+        {
+            layout = LayoutSwitcher.CurrentLayout() ?? layout;
+        }
         foreach (var stroke in replay)
         {
             if (stroke.Vk == NativeMethods.VK_BACK)
@@ -219,7 +227,7 @@ internal sealed class KeyboardHook : IDisposable
                     Keys = keys,
                     LayoutBefore = layout
                 });
-                layout = LayoutSwitcher.CurrentLayout() ?? follow.layout ?? layout;
+                layout = follow.layout ?? _replayLayout;
             }
         }
     }
