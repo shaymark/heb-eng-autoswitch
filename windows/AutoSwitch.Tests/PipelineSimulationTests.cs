@@ -207,6 +207,14 @@ internal sealed class PipelineSimulator
         {
             n++;
             var stroke = StrokeFor(intended, Field.Layout);
+            // The same physical key cannot go down again until it has come up.
+            // "hello" needs that release between the two l presses; otherwise
+            // the second l looks like auto-repeat.
+            if (rollover && pendingUps.Count > 0 && pendingUps.Peek().Vk == stroke.Vk)
+            {
+                Release(pendingUps.Dequeue());
+                if (flush) FlushAfterDelivery();
+            }
             Press(stroke);
             if (autoRepeatEvery > 0 && n % autoRepeatEvery == 0)
             {
