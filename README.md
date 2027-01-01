@@ -8,12 +8,12 @@ If you meant to type `שלום` while the keyboard was still on English, you get
 
 ## Download
 
-Latest release: [v0.1.4](https://github.com/shaymark/heb-eng-autoswitch/releases/tag/v0.1.4)
+Latest release: [v0.1.5](https://github.com/shaymark/heb-eng-autoswitch/releases/tag/v0.1.5)
 
 | Platform | File |
 | --- | --- |
-| macOS | [AutoSwitch-macOS.dmg](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.4/AutoSwitch-macOS.dmg) or [AutoSwitch-macOS.app.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.4/AutoSwitch-macOS.app.zip) |
-| Windows | [AutoSwitch-Windows.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.4/AutoSwitch-Windows.zip) |
+| macOS | [AutoSwitch-macOS.dmg](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.5/AutoSwitch-macOS.dmg) or [AutoSwitch-macOS.app.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.5/AutoSwitch-macOS.app.zip) |
+| Windows | [AutoSwitch-Windows.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.5/AutoSwitch-Windows.zip) |
 
 These builds are **unsigned**. That is expected for this first open-source release.
 
