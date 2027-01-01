@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::detect::{convert_selection, detect, DetectConfig, Trigger};
+use crate::detect::{convert_selection, DetectConfig, Trigger};
 use crate::layout::{is_hard_boundary, is_token_char, Layout};
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -57,6 +57,7 @@ pub struct Engine {
     committed: Option<Committed>,
     last_fix: Option<LastFix>,
     undo_armed: bool,
+    prev_converted: bool,
 }
 
 impl Engine {
@@ -69,6 +70,7 @@ impl Engine {
             committed: None,
             last_fix: None,
             undo_armed: false,
+            prev_converted: false,
         }
     }
 
@@ -98,6 +100,7 @@ impl Engine {
         self.committed = None;
         self.last_fix = None;
         self.undo_armed = false;
+        self.prev_converted = false;
     }
 
     pub fn on_char(&mut self, ch: char) -> Action {
@@ -182,14 +185,37 @@ impl Engine {
         }
     }
 
+    fn other_language_context(&self) -> bool {
+        let Some(prev) = self.committed.as_ref() else {
+            return false;
+        };
+        // A just-converted word, or a previous word whose letters belong to the
+        // other language, lowers the short-word threshold.
+        if self.prev_converted {
+            return true;
+        }
+        match crate::layout::infer_layout(&prev.text) {
+            Some(layout) => layout != self.layout,
+            None => false,
+        }
+    }
+
     fn evaluate(&mut self, trigger: Trigger, boundary: Option<char>, consume_boundary: bool) -> Action {
         if self.current.is_empty() {
             return Action::None;
         }
-        let detection = detect(&self.current, self.layout, trigger, &self.config);
+        let detection = crate::detect::detect_with_context(
+            &self.current,
+            self.layout,
+            trigger,
+            &self.config,
+            self.other_language_context(),
+        );
         if !detection.should_switch {
+            self.prev_converted = false;
             return Action::None;
         }
+        self.prev_converted = true;
         self.apply_replace(detection.converted, detection.target, boundary, consume_boundary)
     }
 

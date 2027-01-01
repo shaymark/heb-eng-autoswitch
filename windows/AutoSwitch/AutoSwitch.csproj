@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>AutoSwitch</AssemblyName>
     <RootNamespace>AutoSwitch</RootNamespace>
-    <Version>0.1.4</Version>
+    <Version>0.1.5</Version>
     <Product>AutoSwitch</Product>
     <Description>Auto-fix text typed in the wrong Hebrew/English keyboard layout</Description>
     <PublishSingleFile>true</PublishSingleFile>

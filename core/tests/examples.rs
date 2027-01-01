@@ -337,6 +337,39 @@ fn two_letter_words_are_not_auto_switched() {
     assert!(!d.should_switch, "{d:?}");
 }
 
+#[test]
+fn mixed_sentence_converts_short_hebrew_words() {
+    let mut e = Engine::new();
+    let mut document = String::new();
+    // Each short word is typed on the English layout. After a conversion the
+    // engine switches language, so the test puts the layout back to English
+    // before the next word, matching a user who keeps typing on English.
+    for word in ["yuc", "nv", "fi", "kt"] {
+        e.set_layout(Layout::English);
+        for ch in word.chars().chain(std::iter::once(' ')) {
+            document.push(ch);
+            if let Action::Replace { delete, insert, .. } = e.on_char(ch) {
+                document = apply_replace(&document, delete, &insert);
+            }
+        }
+    }
+    assert_eq!(document, "טוב מה כן לא ");
+}
+
+#[test]
+fn short_english_words_stay_in_a_sentence() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    let mut document = String::new();
+    for ch in "is ok hi ".chars() {
+        document.push(ch);
+        if let Action::Replace { delete, insert, .. } = e.on_char(ch) {
+            document = apply_replace(&document, delete, &insert);
+        }
+    }
+    assert_eq!(document, "is ok hi ");
+}
+
 fn apply_replace(document: &str, delete: usize, insert: &str) -> String {
     let mut chars: Vec<char> = document.chars().collect();
     let keep = chars.len().saturating_sub(delete);

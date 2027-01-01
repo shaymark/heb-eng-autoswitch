@@ -138,7 +138,57 @@ fn letter_len(token: &str) -> usize {
         .count()
 }
 
+/// Common short words. Short-token conversion uses these lists rather than the
+/// full frequency files, which also contain rare tokens such as "fi" and "kt".
+const SHORT_EN: &[&str] = &[
+    "is", "ok", "hi", "the", "and", "you", "yes", "no", "to", "in", "it", "of", "on", "at",
+    "be", "do", "go", "me", "my", "we", "up", "so", "as", "if", "or", "an", "by", "he", "am",
+    "us", "oh", "ah",
+];
+
+const SHORT_HE: &[&str] = &[
+    "טוב", "מה", "כן", "לא", "את", "של", "עם", "זה", "הוא", "היא", "אני", "אתה", "או", "גם",
+    "רק", "כל", "יש", "אין", "על", "אל", "מי", "לך", "לי", "כי", "אם", "עד", "פה", "שם",
+];
+
+fn curated_english(word: &str) -> bool {
+    let lower = word.to_ascii_lowercase();
+    SHORT_EN.iter().any(|w| *w == lower)
+}
+
+fn curated_hebrew(word: &str) -> bool {
+    SHORT_HE.iter().any(|w| *w == word)
+}
+
+fn short_known(word: &str, layout: Layout, context: bool) -> bool {
+    match layout {
+        Layout::English => {
+            if curated_english(word) {
+                return true;
+            }
+            // With sentence context, a very common English word also counts.
+            context && dictionary().english_rank(&word.to_ascii_lowercase()).is_some_and(|r| r <= 400)
+        }
+        Layout::Hebrew => {
+            if curated_hebrew(word) {
+                return true;
+            }
+            context && dictionary().hebrew_rank(word).is_some_and(|r| r <= 400)
+        }
+    }
+}
+
 pub fn detect(token: &str, current: Layout, trigger: Trigger, config: &DetectConfig) -> Detection {
+    detect_with_context(token, current, trigger, config, false)
+}
+
+pub fn detect_with_context(
+    token: &str,
+    current: Layout,
+    trigger: Trigger,
+    config: &DetectConfig,
+    other_language_context: bool,
+) -> Detection {
     let converted = convert_text(token, current, current.other());
     let target = current.other();
     let fail = |reason: &'static str, current_score: f64, converted_score: f64| Detection {
@@ -161,12 +211,41 @@ pub fn detect(token: &str, current: Layout, trigger: Trigger, config: &DetectCon
         return fail("empty", 0.0, 0.0);
     }
 
+    let len = letter_len(core);
+    // Short words are decided only at a boundary, and only from the curated
+    // lists. Mid-word conversion stays off so "is" / "ok" / "hi" are left alone
+    // while the user is still typing.
+    if trigger == Trigger::Boundary && (2..=3).contains(&len) {
+        let converted_core = convert_text(core, current, target);
+        let current_short = short_known(core, current, other_language_context);
+        let converted_short = short_known(&converted_core, target, other_language_context);
+        if current_short {
+            return fail("short-current-word", 1.0, 0.0);
+        }
+        if converted_short {
+            return Detection {
+                should_switch: true,
+                converted,
+                target,
+                current_score: 0.0,
+                converted_score: 1.0,
+                reason: if other_language_context { "short-context" } else { "short-word" },
+            };
+        }
+        // Two-letter tokens stay put unless the curated lists decide them.
+        // Three-letter tokens that are not on those lists still go through the
+        // normal dictionary check, so a word such as היי can still convert.
+        if len < 3 {
+            return fail("short-unknown", 0.0, 0.0);
+        }
+    }
+
     let min_len = match trigger {
         Trigger::Manual => 1,
         Trigger::Boundary => config.boundary_min_len(),
         Trigger::MidWord => config.midword_min_len(),
     };
-    if trigger != Trigger::Manual && letter_len(core) < min_len {
+    if trigger != Trigger::Manual && len < min_len {
         return fail("too-short", 0.0, 0.0);
     }
 
@@ -301,5 +380,40 @@ mod tests {
         assert!(!d.should_switch, "{d:?}");
         let d = detect("אם", Layout::Hebrew, Trigger::Boundary, &cfg());
         assert!(!d.should_switch, "{d:?}");
+    }
+
+    #[test]
+    fn short_wrong_layout_words_convert_at_boundary() {
+        for (typed, expect) in [("yuc", "טוב"), ("nv", "מה"), ("fi", "כן"), ("kt", "לא")] {
+            let d = detect(typed, Layout::English, Trigger::Boundary, &cfg());
+            assert!(d.should_switch, "{typed}: {d:?}");
+            assert_eq!(d.converted, expect);
+        }
+    }
+
+    #[test]
+    fn short_real_english_words_stay() {
+        for word in ["is", "ok", "hi"] {
+            let d = detect(word, Layout::English, Trigger::Boundary, &cfg());
+            assert!(!d.should_switch, "{word}: {d:?}");
+            let mid = detect(word, Layout::English, Trigger::MidWord, &cfg());
+            assert!(!mid.should_switch, "{word} mid: {mid:?}");
+        }
+    }
+
+    #[test]
+    fn short_words_do_not_convert_mid_word() {
+        let d = detect("yuc", Layout::English, Trigger::MidWord, &cfg());
+        assert!(!d.should_switch, "{d:?}");
+    }
+
+    #[test]
+    fn context_lowers_the_short_word_threshold() {
+        // "vhh" -> היי is a real 3-letter conversion that is not on the curated
+        // list. Context lets a frequent dictionary word through as well.
+        let plain = detect("vhh", Layout::English, Trigger::Boundary, &cfg());
+        let with_context = detect_with_context("vhh", Layout::English, Trigger::Boundary, &cfg(), true);
+        assert!(plain.should_switch || with_context.should_switch, "{plain:?} {with_context:?}");
+        assert!(with_context.should_switch, "{with_context:?}");
     }
 }

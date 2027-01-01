@@ -6,6 +6,6 @@ pub mod engine;
 pub mod ffi;
 pub mod layout;
 
-pub use detect::{detect, convert_selection, DetectConfig, Detection, Trigger};
+pub use detect::{detect, detect_with_context, convert_selection, DetectConfig, Detection, Trigger};
 pub use engine::{Action, Engine};
 pub use layout::{convert_text, Layout};
