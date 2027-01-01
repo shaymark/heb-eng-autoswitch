@@ -1,0 +1,26 @@
+# Rust
+core/target/
+**/*.rs.bk
+
+# macOS
+dist/
+macos/**/*.dSYM
+.DS_Store
+
+# Windows
+windows/AutoSwitch/bin/
+windows/AutoSwitch/obj/
+windows/AutoSwitch/autoswitch_core.dll
+windows/**/publish/
+
+# IDE
+.idea/
+.vscode/
+*.user
+*.suo
+
+# Secrets
+.env
+.env.*
+*.pem
+*.p12

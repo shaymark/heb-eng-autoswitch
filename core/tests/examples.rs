@@ -1,0 +1,282 @@
+//! Real-world Hebrew/English wrong-layout examples and non-trigger cases.
+
+use autoswitch_core::detect::{detect, DetectConfig, Trigger};
+use autoswitch_core::engine::{Action, Engine};
+use autoswitch_core::layout::{convert_text, Layout};
+
+fn cfg() -> DetectConfig {
+    DetectConfig { sensitivity: 3 }
+}
+
+fn assert_switch_en_to_he(typed: &str, expected_he: &str) {
+    let mapped = convert_text(typed, Layout::English, Layout::Hebrew);
+    assert_eq!(mapped, expected_he, "mapping for {typed}");
+    let d = detect(typed, Layout::English, Trigger::Boundary, &cfg());
+    assert!(
+        d.should_switch,
+        "expected switch for {typed} -> {expected_he}, got {d:?}"
+    );
+    assert_eq!(d.converted, expected_he);
+}
+
+fn assert_switch_he_to_en(typed_he: &str, expected_en: &str) {
+    let mapped = convert_text(typed_he, Layout::Hebrew, Layout::English);
+    assert_eq!(mapped, expected_en, "mapping for {typed_he}");
+    let d = detect(typed_he, Layout::Hebrew, Trigger::Boundary, &cfg());
+    assert!(
+        d.should_switch,
+        "expected switch for {typed_he} -> {expected_en}, got {d:?}"
+    );
+    assert_eq!(d.converted, expected_en);
+}
+
+fn assert_keep(token: &str, layout: Layout) {
+    let d = detect(token, layout, Trigger::Boundary, &cfg());
+    assert!(
+        !d.should_switch,
+        "did not expect switch for {token:?} on {layout:?}, got {d:?}"
+    );
+}
+
+fn hebrew_typed_on_english(hebrew: &str) -> String {
+    convert_text(hebrew, Layout::Hebrew, Layout::English)
+}
+
+fn english_typed_on_hebrew(english: &str) -> String {
+    convert_text(english, Layout::English, Layout::Hebrew)
+}
+
+#[test]
+fn mapping_table_canonical_examples() {
+    assert_eq!(convert_text("akuo", Layout::English, Layout::Hebrew), "שלום");
+    assert_eq!(convert_text("שלום", Layout::Hebrew, Layout::English), "akuo");
+    assert_eq!(convert_text("hello", Layout::English, Layout::Hebrew), "יקךךם");
+    assert_eq!(convert_text("יקךךם", Layout::Hebrew, Layout::English), "hello");
+    assert_eq!(convert_text("tbh", Layout::English, Layout::Hebrew), "אני");
+    assert_eq!(convert_text("אני", Layout::Hebrew, Layout::English), "tbh");
+    assert_eq!(convert_text("vhh", Layout::English, Layout::Hebrew), "היי");
+    assert_eq!(convert_text(",usv", Layout::English, Layout::Hebrew), "תודה");
+    assert_eq!(convert_text("תודה", Layout::Hebrew, Layout::English), ",usv");
+    assert_eq!(convert_text("cuer", Layout::English, Layout::Hebrew), "בוקר");
+    assert_eq!(convert_text("hartk", Layout::English, Layout::Hebrew), "ישראל");
+    assert_eq!(convert_text("thanks", Layout::English, Layout::Hebrew), "אישמלד");
+    assert_eq!(convert_text("good", Layout::English, Layout::Hebrew), "עםםג");
+    assert_eq!(convert_text("world", Layout::English, Layout::Hebrew), "'םרךג");
+    assert_eq!(convert_text("please", Layout::English, Layout::Hebrew), "פךקשדק");
+    assert_eq!(convert_text("computer", Layout::English, Layout::Hebrew), "בםצפואקר");
+}
+
+#[test]
+fn hebrew_intended_typed_on_english_layout() {
+    let words = [
+        "שלום", "אני", "תודה", "היי", "בוקר", "ישראל", "רוצה", "בבקשה", "עכשיו",
+        "מחשב", "משפחה", "עבודה", "חברים", "ילדים", "מדינה", "עולם", "אהבה",
+        "שמחה", "לימוד", "ערב", "טוב", "יותר", "אנחנו", "בסדר", "יודע",
+    ];
+    for he in words {
+        let typed = hebrew_typed_on_english(he);
+        assert_switch_en_to_he(&typed, he);
+    }
+}
+
+#[test]
+fn english_intended_typed_on_hebrew_layout() {
+    let words = [
+        "hello", "thanks", "world", "please", "computer", "people", "this", "more",
+        "about", "after", "again", "being", "could", "every", "first", "great",
+        "house", "never", "other", "right", "small", "still", "their", "there",
+        "these", "thing", "think", "those", "three", "under", "where", "which",
+        "while", "would", "write", "good",
+    ];
+    for en in words {
+        let typed = english_typed_on_hebrew(en);
+        assert_switch_he_to_en(&typed, en);
+    }
+}
+
+#[test]
+fn user_examples_from_request() {
+    // שלום typed while English is active.
+    assert_switch_en_to_he("akuo", "שלום");
+    // hello typed while Hebrew is active.
+    assert_switch_he_to_en("יקךךם", "hello");
+}
+
+#[test]
+fn non_triggers_real_words_and_noise() {
+    for w in [
+        "hello", "world", "thanks", "please", "computer", "people", "this", "more", "good",
+        "the", "and", "with", "from", "have", "what", "when", "your",
+    ] {
+        assert_keep(w, Layout::English);
+    }
+    for w in [
+        "שלום", "תודה", "בוקר", "ישראל", "היי", "אני", "רוצה", "בבקשה", "עכשיו", "מחשב",
+        "אנשים", "טוב", "יותר",
+    ] {
+        assert_keep(w, Layout::Hebrew);
+    }
+    assert_keep("https://example.com", Layout::English);
+    assert_keep("www.google.com", Layout::English);
+    assert_keep("name@example.com", Layout::English);
+    assert_keep("abc123", Layout::English);
+    assert_keep("foo_bar", Layout::English);
+    assert_keep("camelCase", Layout::English);
+    assert_keep("NASA", Layout::English);
+    assert_keep("to", Layout::English);
+    assert_keep("אם", Layout::Hebrew);
+    assert_keep("12345", Layout::English);
+}
+
+#[test]
+fn engine_midword_converts_akuo() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    assert_eq!(e.on_char('a'), Action::None);
+    assert_eq!(e.on_char('k'), Action::None);
+    assert_eq!(e.on_char('u'), Action::None);
+    match e.on_char('o') {
+        Action::Replace { insert, layout, delete, .. } => {
+            assert_eq!(insert, "שלום");
+            assert_eq!(layout, "he");
+            assert_eq!(delete, 4);
+        }
+        other => panic!("expected replace, got {other:?}"),
+    }
+}
+
+#[test]
+fn engine_boundary_converts_short_word() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    e.set_sensitivity(3);
+    assert_eq!(e.on_char('t'), Action::None);
+    assert_eq!(e.on_char('b'), Action::None);
+    assert_eq!(e.on_char('h'), Action::None);
+    match e.on_char(' ') {
+        Action::Replace { insert, layout, delete, .. } => {
+            assert_eq!(insert, "אני ");
+            assert_eq!(layout, "he");
+            assert_eq!(delete, 4);
+        }
+        other => panic!("expected replace at boundary, got {other:?}"),
+    }
+}
+
+#[test]
+fn engine_does_not_convert_hello_on_english() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    for ch in "hello".chars() {
+        assert_eq!(e.on_char(ch), Action::None, "char {ch}");
+    }
+    assert_eq!(e.on_char(' '), Action::None);
+}
+
+#[test]
+fn engine_undo_after_autofix() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    for ch in "aku".chars() {
+        e.on_char(ch);
+    }
+    match e.on_char('o') {
+        Action::Replace { .. } => {}
+        other => panic!("expected replace, got {other:?}"),
+    }
+    match e.on_backspace() {
+        Action::Undo { insert, layout, delete } => {
+            assert_eq!(insert, "akuo");
+            assert_eq!(layout, "en");
+            assert_eq!(delete, 4);
+        }
+        other => panic!("expected undo, got {other:?}"),
+    }
+}
+
+#[test]
+fn engine_manual_convert_current_word() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    e.set_sensitivity(1);
+    // Type a real English word, then force-convert with the hotkey.
+    for ch in "hello".chars() {
+        assert_eq!(e.on_char(ch), Action::None);
+    }
+    match e.convert_last() {
+        Action::Replace { insert, layout, delete, .. } => {
+            assert_eq!(insert, "יקךךם");
+            assert_eq!(layout, "he");
+            assert_eq!(delete, 5);
+        }
+        other => panic!("expected manual replace, got {other:?}"),
+    }
+}
+
+#[test]
+fn engine_mid_sentence_both_directions() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+
+    let mut switched = false;
+    for ch in "akuo".chars() {
+        if let Action::Replace { insert, layout, .. } = e.on_char(ch) {
+            assert_eq!(insert, "שלום");
+            assert_eq!(layout, "he");
+            switched = true;
+        }
+    }
+    assert!(switched, "expected akuo to convert to שלום");
+    e.set_layout(Layout::Hebrew);
+    assert_eq!(e.on_char(' '), Action::None);
+
+    switched = false;
+    let mut converted = String::new();
+    for ch in "יקךךם".chars() {
+        if let Action::Replace { insert, layout, .. } = e.on_char(ch) {
+            converted = insert;
+            assert_eq!(layout, "en");
+            switched = true;
+            break;
+        }
+    }
+    if !switched {
+        match e.on_char(' ') {
+            Action::Replace { insert, layout, .. } => {
+                converted = insert;
+                assert_eq!(layout, "en");
+                switched = true;
+            }
+            other => panic!("expected hello conversion, got {other:?}"),
+        }
+    }
+    assert!(switched);
+    assert!(
+        converted.starts_with("hell"),
+        "expected conversion toward hello, got {converted}"
+    );
+}
+
+#[test]
+fn selection_conversion_picks_script() {
+    match Engine::convert_selected("akuo", Layout::English) {
+        Action::Replace { insert, layout, .. } => {
+            assert_eq!(insert, "שלום");
+            assert_eq!(layout, "he");
+        }
+        other => panic!("{other:?}"),
+    }
+    match Engine::convert_selected("יקךךם", Layout::Hebrew) {
+        Action::Replace { insert, layout, .. } => {
+            assert_eq!(insert, "hello");
+            assert_eq!(layout, "en");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn two_letter_words_are_not_auto_switched() {
+    let d = detect("kz", Layout::English, Trigger::Boundary, &cfg());
+    assert!(!d.should_switch, "{d:?}");
+}
