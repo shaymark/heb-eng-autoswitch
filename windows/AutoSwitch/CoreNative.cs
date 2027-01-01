@@ -12,7 +12,7 @@ internal sealed class CoreAction
     public string? original { get; set; }
 }
 
-internal sealed class CoreNative : IDisposable
+internal sealed class CoreNative : IReplaceEngine, IDisposable
 {
     private IntPtr _engine;
 

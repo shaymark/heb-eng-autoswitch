@@ -50,6 +50,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: Build core library for pipeline tests
+        shell: pwsh
+        run: |
+          cargo build --manifest-path core/Cargo.toml --release
+          Copy-Item core/target/release/autoswitch_core.dll windows/AutoSwitch/autoswitch_core.dll -Force
       - name: Test Windows replacement helpers
         shell: pwsh
         run: dotnet test windows/AutoSwitch.Tests/AutoSwitch.Tests.csproj -c Release

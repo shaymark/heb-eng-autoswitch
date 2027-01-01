@@ -8,13 +8,18 @@ final class EventTap {
     private var source: CFRunLoopSource?
     private let core: CoreBridge
     private var injecting = false
+    private var keysDown = Set<Int64>()
+    private var pendingAction: CoreAction?
+    private var swallowedKeys = Set<Int64>()
 
     init(core: CoreBridge) {
         self.core = core
     }
 
     func start() -> Bool {
-        let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.flagsChanged.rawValue)
+        let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue)
+            | (1 << CGEventType.keyUp.rawValue)
+            | (1 << CGEventType.flagsChanged.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, refcon in
             guard let refcon else { return Unmanaged.passUnretained(event) }
             let tap = Unmanaged<EventTap>.fromOpaque(refcon).takeUnretainedValue()
@@ -63,8 +68,23 @@ final class EventTap {
             return Unmanaged.passUnretained(event)
         }
 
-        if injecting {
+        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+        if type == .keyUp {
+            keysDown.remove(keyCode)
+            if swallowedKeys.remove(keyCode) != nil {
+                return nil
+            }
+            flushPendingIfReady()
             return Unmanaged.passUnretained(event)
+        }
+
+        if type == .keyDown {
+            keysDown.insert(keyCode)
+        }
+
+        if pendingAction != nil && type == .keyDown {
+            swallowedKeys.insert(keyCode)
+            return nil
         }
 
         if type != .keyDown {
@@ -95,18 +115,10 @@ final class EventTap {
             return Unmanaged.passUnretained(event)
         }
 
-        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         if keyCode == Int64(kVK_Delete) {
             let action = core.onBackspace()
             if action.type == "undo" {
-                injecting = true
-                DispatchQueue.main.async { [weak self] in
-                    TextInjector.apply(action)
-                    if let layout = action.layout {
-                        self?.core.setLayout(layout)
-                    }
-                    self?.injecting = false
-                }
+                maybeApply(action)
                 return nil
             }
             return Unmanaged.passUnretained(event)
@@ -144,10 +156,15 @@ final class EventTap {
 
     private func maybeApply(_ action: CoreAction) {
         guard action.type == "replace" || action.type == "undo" else { return }
+        pendingAction = action
         injecting = true
+        flushPendingIfReady()
+    }
+
+    private func flushPendingIfReady() {
+        guard let action = pendingAction, keysDown.isEmpty else { return }
+        pendingAction = nil
         DispatchQueue.main.async { [weak self] in
-            // Give the original keystroke a moment to land before rewriting it.
-            usleep(8000)
             TextInjector.apply(action)
             if let layout = action.layout {
                 self?.core.setLayout(layout)

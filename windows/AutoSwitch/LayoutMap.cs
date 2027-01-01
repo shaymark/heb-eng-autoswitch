@@ -11,7 +11,7 @@ internal static class LayoutMap
         [0x5A] = 'z', [0x58] = 'x', [0x43] = 'c', [0x56] = 'v', [0x42] = 'b',
         [0x4E] = 'n', [0x4D] = 'm',
         [0xBA] = ';', [0xDE] = '\'', [0xBC] = ',', [0xBE] = '.', [0xBF] = '/',
-        [0xDB] = '[', [0xDD] = ']', [0xC0] = '`'
+        [0xDB] = '[', [0xDD] = ']', [0xC0] = '`', [0x20] = ' '
     };
 
     private static readonly Dictionary<uint, char> Hebrew = new()
@@ -23,7 +23,7 @@ internal static class LayoutMap
         [0x5A] = 'ז', [0x58] = 'ס', [0x43] = 'ב', [0x56] = 'ה', [0x42] = 'נ',
         [0x4E] = 'מ', [0x4D] = 'צ',
         [0xBA] = 'ף', [0xDE] = ',', [0xBC] = 'ת', [0xBE] = 'ץ', [0xBF] = '.',
-        [0xDB] = ']', [0xDD] = '[', [0xC0] = ';'
+        [0xDB] = ']', [0xDD] = '[', [0xC0] = ';', [0x20] = ' '
     };
 
     public static string FromVirtualKey(uint vk, string layout, bool shift)
