@@ -40,7 +40,8 @@ internal static class Loc
         ["english"] = "English",
         ["save"] = "שמור",
         ["close"] = "סגור",
-        ["privacy"] = "הכול רץ מקומית. אין רשת ואין שמירת הקשות.",
+        ["privacy"] = "הכול רץ מקומית. אין רשת. יומן ניפוי נשמר רק אם מפעילים אותו.",
+        ["debugLog"] = "יומן ניפוי מקומי (debug.log)",
         ["statusOn"] = "AutoSwitch פעיל",
         ["statusOff"] = "AutoSwitch כבוי",
     };
@@ -65,7 +66,8 @@ internal static class Loc
         ["english"] = "English",
         ["save"] = "Save",
         ["close"] = "Close",
-        ["privacy"] = "Everything stays on this computer. No network and no keystroke logging.",
+        ["privacy"] = "Everything stays on this computer. No network. The debug log is written only if you turn it on.",
+        ["debugLog"] = "Local debug log (debug.log)",
         ["statusOn"] = "AutoSwitch is on",
         ["statusOff"] = "AutoSwitch is off",
     };

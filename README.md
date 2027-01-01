@@ -8,12 +8,12 @@ If you meant to type `שלום` while the keyboard was still on English, you get
 
 ## Download
 
-Latest release: [v0.1.3](https://github.com/shaymark/heb-eng-autoswitch/releases/tag/v0.1.3)
+Latest release: [v0.1.4](https://github.com/shaymark/heb-eng-autoswitch/releases/tag/v0.1.4)
 
 | Platform | File |
 | --- | --- |
-| macOS | [AutoSwitch-macOS.dmg](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.3/AutoSwitch-macOS.dmg) or [AutoSwitch-macOS.app.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.3/AutoSwitch-macOS.app.zip) |
-| Windows | [AutoSwitch-Windows.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.3/AutoSwitch-Windows.zip) |
+| macOS | [AutoSwitch-macOS.dmg](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.4/AutoSwitch-macOS.dmg) or [AutoSwitch-macOS.app.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.4/AutoSwitch-macOS.app.zip) |
+| Windows | [AutoSwitch-Windows.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.4/AutoSwitch-Windows.zip) |
 
 These builds are **unsigned**. That is expected for this first open-source release.
 
@@ -37,10 +37,21 @@ Detection uses local Hebrew and English frequency dictionaries plus character n-
 
 - No network access
 - No telemetry
-- No logging of keystrokes
+- No logging of keystrokes unless you turn on the optional Windows debug log
 - Dictionaries and detection run locally
 
 The apps do not send typed text anywhere.
+
+### Windows debug log
+
+The log is off by default. To capture a replacement that still comes out wrong:
+
+1. Open Settings from the tray menu.
+2. Check **Local debug log (debug.log)** and save.
+3. Reproduce the problem.
+4. Open `%LOCALAPPDATA%\AutoSwitch\debug.log` (for example `C:\Users\<you>\AppData\Local\AutoSwitch\debug.log`).
+
+Each replacement line records the buffered keys, the direction, the planned output, the `SendInput` sequence, and the `SendInput` return value. The file stays on the computer. Turn the checkbox off when you are done.
 
 ## Install on macOS
 

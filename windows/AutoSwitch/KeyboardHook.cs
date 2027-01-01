@@ -16,6 +16,9 @@ internal sealed class KeyboardHook : IDisposable
         _core = core;
         _pipeline = new TypingPipeline(core);
         _proc = HookCallback;
+        // Injection runs on this timer, never inside the hook callback.
+        // The key-up that releases the trigger has to reach Windows first;
+        // injecting while that key is still down turns every packet into it.
         _applyTimer = new System.Windows.Forms.Timer { Interval = 15 };
         _applyTimer.Tick += (_, _) => FlushIfReady();
     }
@@ -36,7 +39,8 @@ internal sealed class KeyboardHook : IDisposable
         var action = _core.ConvertLast();
         if (action.type is "replace" or "undo")
         {
-            ApplyNow(action);
+            var keys = _pipeline.History.TakeLast(Math.Max(action.delete, 0)).ToArray();
+            ApplyNow(new PendingReplacement { Action = action, Keys = keys, LayoutBefore = layout });
         }
     }
 
@@ -66,6 +70,8 @@ internal sealed class KeyboardHook : IDisposable
         }
 
         var info = Marshal.PtrToStructure<NativeMethods.KBDLLHOOKSTRUCT>(lParam);
+        // Our own SendInput events, and any other injected event, must not
+        // enter the buffer or start another detection pass.
         var injected = info.dwExtraInfo == NativeMethods.InjectMagic
             || (info.flags & NativeMethods.LLKHF_INJECTED) != 0;
         if (injected)
@@ -73,10 +79,13 @@ internal sealed class KeyboardHook : IDisposable
             return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
         }
 
+        var shift = (NativeMethods.GetAsyncKeyState(NativeMethods.VK_SHIFT) & 0x8000) != 0;
         var stroke = new KeyStroke
         {
             Vk = info.vkCode,
             Scan = info.scanCode,
+            Shift = shift,
+            Extended = (info.flags & NativeMethods.LLKHF_EXTENDED) != 0,
             Text = isDown ? Translate(info) : "",
             Injected = false
         };
@@ -84,7 +93,11 @@ internal sealed class KeyboardHook : IDisposable
         if (isUp)
         {
             var up = _pipeline.OnKeyUp(stroke);
-            FlushIfReady();
+            if (_pipeline.HasPendingReplacement)
+            {
+                _applyTimer.Stop();
+                _applyTimer.Start();
+            }
             return up.Swallow ? (IntPtr)1 : NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
         }
 
@@ -104,6 +117,7 @@ internal sealed class KeyboardHook : IDisposable
         if (!SettingsStore.Current.Enabled || FocusGuard.ShouldIgnoreTyping())
         {
             _core.Reset();
+            _pipeline.ResetHolds();
             return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
         }
 
@@ -117,11 +131,12 @@ internal sealed class KeyboardHook : IDisposable
             or NativeMethods.VK_DOWN or NativeMethods.VK_ESCAPE or NativeMethods.VK_DELETE)
         {
             _core.Reset();
+            _pipeline.ResetHolds();
             return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
         }
 
         var decision = _pipeline.OnKeyDown(stroke, layout);
-        if (decision.Replacement != null)
+        if (decision.Replacement != null || _pipeline.IsBusy)
         {
             _applyTimer.Stop();
             _applyTimer.Start();
@@ -132,9 +147,16 @@ internal sealed class KeyboardHook : IDisposable
 
     private void FlushIfReady()
     {
-        if (!_pipeline.TryTakeReplacement(out var action))
+        if (AnyPhysicalKeyDown())
         {
-            if (_pipeline.HasPendingReplacement)
+            _applyTimer.Stop();
+            _applyTimer.Start();
+            return;
+        }
+
+        if (!_pipeline.TryTakeReplacement(out var pending))
+        {
+            if (_pipeline.HasPendingReplacement || _pipeline.AnyKeyDown)
             {
                 _applyTimer.Stop();
                 _applyTimer.Start();
@@ -147,20 +169,22 @@ internal sealed class KeyboardHook : IDisposable
         }
 
         _applyTimer.Stop();
-        ApplyNow(action);
-        ReplayHeldKeys();
+        ApplyNow(pending);
+        ReplayQueuedKeys();
+        _pipeline.EndReplacement();
     }
 
-    private void ApplyNow(CoreAction action)
+    private void ApplyNow(PendingReplacement pending)
     {
-        TextInjector.Apply(action);
-        if (!string.IsNullOrEmpty(action.layout))
+        TextInjector.Apply(pending.Action, pending.Keys, pending.LayoutBefore);
+        _pipeline.FinishReplacement(pending);
+        if (!string.IsNullOrEmpty(pending.Action.layout))
         {
-            _core.SetLayout(action.layout);
+            _core.SetLayout(pending.Action.layout);
         }
     }
 
-    private void ReplayHeldKeys()
+    private void ReplayQueuedKeys()
     {
         var replay = _pipeline.TakeReplay();
         if (replay.Count == 0) return;
@@ -168,26 +192,38 @@ internal sealed class KeyboardHook : IDisposable
         var layout = LayoutSwitcher.CurrentLayout() ?? "en";
         foreach (var stroke in replay)
         {
-            // Replay the physical key through the layout that is active AFTER
-            // the replacement, not the character captured before the switch.
-            var text = LayoutMap.FromVirtualKey(
-                stroke.Vk,
-                layout,
-                shift: (NativeMethods.GetAsyncKeyState(NativeMethods.VK_SHIFT) & 0x8000) != 0);
-            if (string.IsNullOrEmpty(text))
-            {
-                text = stroke.Text;
-            }
+            var record = KeyRecord.From(stroke);
+            var text = LayoutMap.FromVirtualKey(record.Vk, layout, record.Shift);
+            if (string.IsNullOrEmpty(text)) text = stroke.Text;
             if (string.IsNullOrEmpty(text)) continue;
 
-            TextInjector.TypeText(text);
+            TextInjector.TypeKeys([record], layout);
+            _pipeline.Remember(record);
             var follow = _core.OnChar(text);
             if (follow.type is "replace" or "undo")
             {
-                ApplyNow(follow);
+                var keys = new[] { record };
+                ApplyNow(new PendingReplacement
+                {
+                    Action = follow,
+                    Keys = keys,
+                    LayoutBefore = layout
+                });
                 layout = LayoutSwitcher.CurrentLayout() ?? follow.layout ?? layout;
             }
         }
+    }
+
+    private static bool AnyPhysicalKeyDown()
+    {
+        // Letters, digits, space, and backspace. A key whose up event has not
+        // yet been delivered still reads as down here.
+        for (var vk = 0x08; vk <= 0x5A; vk++)
+        {
+            if (vk is NativeMethods.VK_SHIFT or NativeMethods.VK_CONTROL or NativeMethods.VK_MENU) continue;
+            if ((NativeMethods.GetAsyncKeyState(vk) & 0x8000) != 0) return true;
+        }
+        return (NativeMethods.GetAsyncKeyState(0x20) & 0x8000) != 0;
     }
 
     private static bool IsModifierDown()
