@@ -132,10 +132,13 @@ pub fn convert_char(c: char, from: Layout, to: Layout) -> char {
 /// Characters that can belong to a typed token on this layout, including
 /// punctuation keys that produce letters on the other layout.
 pub fn is_token_char(c: char, layout: Layout) -> bool {
-    if c.is_ascii_alphabetic() {
+    if c.is_ascii_alphabetic() || is_hebrew_letter(c) {
         return true;
     }
-    if is_hebrew_letter(c) {
+    // Physical letter keys can produce punctuation on the active layout
+    // (Hebrew w -> ', English comma -> ת). Those characters stay inside the word.
+    let mapped = convert_char(c, layout, layout.other());
+    if mapped != c && (mapped.is_ascii_alphabetic() || is_hebrew_letter(mapped)) {
         return true;
     }
     match layout {

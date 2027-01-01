@@ -6,6 +6,7 @@ namespace AutoSwitch;
 internal static class NativeMethods
 {
     public const int WH_KEYBOARD_LL = 13;
+    public const int WH_MOUSE_LL = 14;
     public const int WM_KEYDOWN = 0x0100;
     public const int WM_SYSKEYDOWN = 0x0104;
     public const int WM_KEYUP = 0x0101;

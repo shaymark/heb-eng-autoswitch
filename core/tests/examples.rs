@@ -357,6 +357,59 @@ fn mixed_sentence_converts_short_hebrew_words() {
 }
 
 #[test]
+fn letter_key_punctuation_stays_inside_the_word() {
+    let how = convert_text("how", Layout::English, Layout::Hebrew);
+    assert_eq!(how, "ים'");
+    let d = detect(&how, Layout::Hebrew, Trigger::Boundary, &cfg());
+    assert!(d.should_switch, "{d:?}");
+    assert_eq!(d.converted, "how");
+
+    let what = convert_text("what", Layout::English, Layout::Hebrew);
+    let d = detect(&what, Layout::Hebrew, Trigger::Boundary, &cfg());
+    assert!(d.should_switch, "{what}: {d:?}");
+    assert_eq!(d.converted, "what");
+
+    // ת, ץ, ף are the comma, period, and semicolon keys on the English layout.
+    for hebrew in ["בית", "ארץ", "סוף"] {
+        let typed = convert_text(hebrew, Layout::Hebrew, Layout::English);
+        let d = detect(&typed, Layout::English, Trigger::Boundary, &cfg());
+        assert!(d.should_switch, "{hebrew} typed as {typed}: {d:?}");
+        assert_eq!(d.converted, hebrew);
+    }
+}
+
+#[test]
+fn multi_word_run_converts_together() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::Hebrew);
+    let typed = convert_text("how are you", Layout::English, Layout::Hebrew);
+    let mut document = String::new();
+    for ch in typed.chars().chain(std::iter::once(' ')) {
+        // Keep the Hebrew layout for the whole phrase, as if the words were
+        // typed before a layout switch. "are" is ambiguous on its own.
+        e.set_layout(Layout::Hebrew);
+        document.push(ch);
+        if let Action::Replace { delete, insert, .. } = e.on_char(ch) {
+            document = apply_replace(&document, delete, &insert);
+        }
+    }
+    assert_eq!(document, "how are you ");
+
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    let typed = convert_text("מה שלומך", Layout::Hebrew, Layout::English);
+    let mut document = String::new();
+    for ch in typed.chars().chain(std::iter::once(' ')) {
+        e.set_layout(Layout::English);
+        document.push(ch);
+        if let Action::Replace { delete, insert, .. } = e.on_char(ch) {
+            document = apply_replace(&document, delete, &insert);
+        }
+    }
+    assert_eq!(document, "מה שלומך ");
+}
+
+#[test]
 fn short_english_words_stay_in_a_sentence() {
     let mut e = Engine::new();
     e.set_layout(Layout::English);

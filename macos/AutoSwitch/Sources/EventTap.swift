@@ -20,6 +20,8 @@ final class EventTap {
         let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue)
             | (1 << CGEventType.keyUp.rawValue)
             | (1 << CGEventType.flagsChanged.rawValue)
+            | (1 << CGEventType.leftMouseDown.rawValue)
+            | (1 << CGEventType.rightMouseDown.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, refcon in
             guard let refcon else { return Unmanaged.passUnretained(event) }
             let tap = Unmanaged<EventTap>.fromOpaque(refcon).takeUnretainedValue()
@@ -65,6 +67,11 @@ final class EventTap {
         }
 
         if event.getIntegerValueField(.eventSourceUserData) == TextInjector.magic {
+            return Unmanaged.passUnretained(event)
+        }
+
+        if type == .leftMouseDown || type == .rightMouseDown {
+            core.reset()
             return Unmanaged.passUnretained(event)
         }
 

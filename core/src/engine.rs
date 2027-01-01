@@ -58,6 +58,8 @@ pub struct Engine {
     last_fix: Option<LastFix>,
     undo_armed: bool,
     prev_converted: bool,
+    /// Unconverted words typed since the last layout change, reset, or hard stop.
+    run: Vec<String>,
 }
 
 impl Engine {
@@ -71,6 +73,7 @@ impl Engine {
             last_fix: None,
             undo_armed: false,
             prev_converted: false,
+            run: Vec::new(),
         }
     }
 
@@ -101,6 +104,7 @@ impl Engine {
         self.last_fix = None;
         self.undo_armed = false;
         self.prev_converted = false;
+        self.run.clear();
     }
 
     pub fn on_char(&mut self, ch: char) -> Action {
@@ -120,6 +124,7 @@ impl Engine {
             // Other punctuation ends the token without being part of it.
             let action = self.evaluate(Trigger::Boundary, Some(ch), false);
             self.current.clear();
+            self.run.clear();
             return action;
         }
 
@@ -128,17 +133,63 @@ impl Engine {
     }
 
     fn on_boundary(&mut self, ch: char) -> Action {
-        let action = self.evaluate(Trigger::Boundary, Some(ch), true);
-        if matches!(action, Action::None) {
-            if !self.current.is_empty() {
-                self.committed = Some(Committed {
-                    text: self.current.clone(),
-                    boundary: Some(ch),
-                });
+        if ch == ' ' && !self.current.is_empty() && !self.run.is_empty() {
+            let mut words = self.run.clone();
+            words.push(self.current.clone());
+            if words.len() > 4 {
+                words.remove(0);
             }
-            self.current.clear();
+            if let Some(converted) = crate::detect::convert_run(
+                &words,
+                self.layout,
+                &self.config,
+                true,
+            ) {
+                self.current = words.join(" ");
+                let action = self.apply_replace(converted, self.layout.other(), Some(ch), true);
+                self.prev_converted = true;
+                self.run.clear();
+                return action;
+            }
         }
-        action
+
+        let action = self.evaluate(Trigger::Boundary, Some(ch), true);
+        if !matches!(action, Action::None) {
+            self.run.clear();
+            return action;
+        }
+        if ch == ' ' && !self.current.is_empty() {
+            self.run.push(self.current.clone());
+            if self.run.len() > 4 {
+                self.run.remove(0);
+            }
+            let chars: usize = self.run.iter().map(|w| w.chars().count()).sum::<usize>() + self.run.len().saturating_sub(1);
+            if chars <= 48 {
+                if let Some(converted) = crate::detect::convert_run(
+                    &self.run,
+                    self.layout,
+                    &self.config,
+                    self.other_language_context(),
+                ) {
+                    let original = self.run.join(" ");
+                    self.current = original;
+                    let action = self.apply_replace(converted, self.layout.other(), Some(ch), true);
+                    self.prev_converted = true;
+                    self.run.clear();
+                    return action;
+                }
+            }
+        } else {
+            self.run.clear();
+        }
+        if !self.current.is_empty() {
+            self.committed = Some(Committed {
+                text: self.current.clone(),
+                boundary: Some(ch),
+            });
+        }
+        self.current.clear();
+        Action::None
     }
 
     pub fn disarm_undo(&mut self) {
