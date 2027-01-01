@@ -43,17 +43,28 @@ internal static class NativeMethods
         public IntPtr dwExtraInfo;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
+    // x64 INPUT is 40 bytes: type at 0, union at 8. Keyboard fields are laid
+    // out explicitly so every event in a SendInput batch keeps its own wScan.
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
     public struct INPUT
     {
-        public uint type;
-        public InputUnion U;
+        [FieldOffset(0)] public uint type;
+        [FieldOffset(8)] public ushort wVk;
+        [FieldOffset(10)] public ushort wScan;
+        [FieldOffset(12)] public uint dwFlags;
+        [FieldOffset(16)] public uint time;
+        [FieldOffset(24)] public IntPtr dwExtraInfo;
     }
 
-    [StructLayout(LayoutKind.Explicit)]
-    public struct InputUnion
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MOUSEINPUT
     {
-        [FieldOffset(0)] public KEYBDINPUT ki;
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -64,6 +75,14 @@ internal static class NativeMethods
         public uint dwFlags;
         public uint time;
         public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct HARDWAREINPUT
+    {
+        public uint uMsg;
+        public ushort wParamL;
+        public ushort wParamH;
     }
 
     [StructLayout(LayoutKind.Sequential)]

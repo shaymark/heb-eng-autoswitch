@@ -17,6 +17,28 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --manifest-path core/Cargo.toml --release
 
+  windows:
+    name: Windows release build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Test Windows replacement helpers
+        shell: pwsh
+        run: dotnet test windows/AutoSwitch.Tests/AutoSwitch.Tests.csproj -c Release
+      - name: Build Windows app
+        shell: pwsh
+        run: ./windows/build.ps1
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoSwitch-Windows
+          path: dist/windows/AutoSwitch-Windows.zip
+          retention-days: 7
+
   macos:
     name: macOS release build
     runs-on: macos-latest
@@ -34,39 +56,35 @@ jobs:
             dist/macos/AutoSwitch-macOS.app.zip
           retention-days: 7
 
-  windows:
-    name: Windows release build
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-      - name: Build Windows app
-        shell: pwsh
-        run: ./windows/build.ps1
-      - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: AutoSwitch-Windows
-          path: dist/windows/AutoSwitch-Windows.zip
-          retention-days: 7
-
-  publish:
-    name: Publish GitHub Release
-    needs: [core, macos, windows]
+  publish-windows:
+    name: Publish Windows asset
+    needs: [core, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
+          name: AutoSwitch-Windows
           path: artifacts
-      - name: Create Release
+      - name: Create or update Release with Windows asset
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/AutoSwitch-Windows.zip
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+
+  publish-macos:
+    name: Publish macOS assets
+    needs: [core, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AutoSwitch-macOS
+          path: artifacts
+      - name: Add macOS assets to the Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            artifacts/AutoSwitch-macOS/AutoSwitch-macOS.dmg
-            artifacts/AutoSwitch-macOS/AutoSwitch-macOS.app.zip
-            artifacts/AutoSwitch-Windows/AutoSwitch-Windows.zip
-          generate_release_notes: true
+            artifacts/AutoSwitch-macOS.dmg
+            artifacts/AutoSwitch-macOS.app.zip
           fail_on_unmatched_files: true

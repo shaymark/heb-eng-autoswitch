@@ -4,69 +4,28 @@ namespace AutoSwitch;
 
 internal static class TextInjector
 {
-    public static void Apply(CoreAction action)
+    public static bool Apply(CoreAction action)
     {
-        if (action.type is not ("replace" or "undo")) return;
-        DeleteBackward(action.delete);
-        TypeText(action.insert ?? "");
+        if (action.type is not ("replace" or "undo")) return false;
+        var events = InputEvents.ForReplacement(action.delete, action.insert ?? "");
+        var sent = Send(events);
         if (!string.IsNullOrEmpty(action.layout))
         {
             LayoutSwitcher.Select(action.layout);
         }
+        return sent;
     }
 
-    public static void DeleteBackward(int count)
+    public static bool TypeText(string text)
     {
-        for (var i = 0; i < count; i++)
-        {
-            SendVk(NativeMethods.VK_BACK, false);
-            SendVk(NativeMethods.VK_BACK, true);
-        }
+        if (string.IsNullOrEmpty(text)) return true;
+        return Send(InputEvents.ForReplacement(0, text));
     }
 
-    public static void TypeText(string text)
+    public static bool Send(NativeMethods.INPUT[] events)
     {
-        foreach (var ch in text)
-        {
-            SendUnicode(ch, false);
-            SendUnicode(ch, true);
-        }
-    }
-
-    private static void SendVk(int vk, bool up)
-    {
-        var input = new NativeMethods.INPUT
-        {
-            type = NativeMethods.INPUT_KEYBOARD,
-            U = new NativeMethods.InputUnion
-            {
-                ki = new NativeMethods.KEYBDINPUT
-                {
-                    wVk = (ushort)vk,
-                    dwFlags = up ? NativeMethods.KEYEVENTF_KEYUP : 0,
-                    dwExtraInfo = NativeMethods.InjectMagic
-                }
-            }
-        };
-        NativeMethods.SendInput(1, [input], Marshal.SizeOf<NativeMethods.INPUT>());
-    }
-
-    private static void SendUnicode(char ch, bool up)
-    {
-        var input = new NativeMethods.INPUT
-        {
-            type = NativeMethods.INPUT_KEYBOARD,
-            U = new NativeMethods.InputUnion
-            {
-                ki = new NativeMethods.KEYBDINPUT
-                {
-                    wVk = 0,
-                    wScan = ch,
-                    dwFlags = NativeMethods.KEYEVENTF_UNICODE | (up ? NativeMethods.KEYEVENTF_KEYUP : 0),
-                    dwExtraInfo = NativeMethods.InjectMagic
-                }
-            }
-        };
-        NativeMethods.SendInput(1, [input], Marshal.SizeOf<NativeMethods.INPUT>());
+        if (events.Length == 0) return true;
+        var sent = NativeMethods.SendInput((uint)events.Length, events, Marshal.SizeOf<NativeMethods.INPUT>());
+        return sent == events.Length;
     }
 }

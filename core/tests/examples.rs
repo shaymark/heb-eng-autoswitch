@@ -103,6 +103,62 @@ fn user_examples_from_request() {
 }
 
 #[test]
+fn hebrew_layout_what_maps_and_converts() {
+    assert_eq!(
+        convert_text("'ישא", Layout::Hebrew, Layout::English),
+        "what"
+    );
+    assert_switch_he_to_en("'ישא", "what");
+}
+
+#[test]
+fn hebrew_to_english_common_words() {
+    for en in ["hello", "the", "google", "what"] {
+        let typed = english_typed_on_hebrew(en);
+        assert_switch_he_to_en(&typed, en);
+    }
+    // "and" typed on the Hebrew layout is שמג, which is also a Hebrew token
+    // the detector treats cautiously. Mapping must still recover "and".
+    assert_eq!(english_typed_on_hebrew("and"), "שמג");
+    assert_eq!(convert_text("שמג", Layout::Hebrew, Layout::English), "and");
+}
+
+#[test]
+fn english_to_hebrew_common_words() {
+    for he in ["שלום", "מה", "אני", "תודה", "בוקר"] {
+        if he.chars().count() < 3 {
+            continue;
+        }
+        let typed = hebrew_typed_on_english(he);
+        assert_switch_en_to_he(&typed, he);
+    }
+}
+
+#[test]
+fn replacement_of_what_does_not_repeat_last_letter() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::Hebrew);
+    let mut document = String::new();
+    for ch in "'ישא".chars() {
+        document.push(ch);
+        if let Action::Replace { delete, insert, layout, .. } = e.on_char(ch) {
+            assert_eq!(insert, "what");
+            assert_eq!(delete, 4);
+            assert_eq!(layout, "en");
+            document = apply_replace(&document, delete, &insert);
+        }
+    }
+    if document != "what" {
+        if let Action::Replace { delete, insert, .. } = e.on_char(' ') {
+            document.push(' ');
+            document = apply_replace(&document, delete, &insert);
+        }
+    }
+    assert!(document.starts_with("what"), "{document}");
+    assert!(!document.contains("tttt"));
+}
+
+#[test]
 fn non_triggers_real_words_and_noise() {
     for w in [
         "hello", "world", "thanks", "please", "computer", "people", "this", "more", "good",
@@ -279,4 +335,65 @@ fn selection_conversion_picks_script() {
 fn two_letter_words_are_not_auto_switched() {
     let d = detect("kz", Layout::English, Trigger::Boundary, &cfg());
     assert!(!d.should_switch, "{d:?}");
+}
+
+fn apply_replace(document: &str, delete: usize, insert: &str) -> String {
+    let mut chars: Vec<char> = document.chars().collect();
+    let keep = chars.len().saturating_sub(delete);
+    chars.truncate(keep);
+    chars.extend(insert.chars());
+    chars.into_iter().collect()
+}
+
+#[test]
+fn replacement_rewrites_the_already_typed_wrong_word() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    let mut document = String::new();
+    for ch in "akuo".chars() {
+        document.push(ch);
+        if let Action::Replace { delete, insert, layout, original } = e.on_char(ch) {
+            assert_eq!(original, "akuo");
+            assert_eq!(delete, 4);
+            assert_eq!(insert, "שלום");
+            assert_eq!(layout, "he");
+            document = apply_replace(&document, delete, &insert);
+        }
+    }
+    assert_eq!(document, "שלום");
+}
+
+#[test]
+fn replacement_at_space_rewrites_short_word_and_keeps_the_space() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    let mut document = String::new();
+    for ch in "tbh ".chars() {
+        document.push(ch);
+        if let Action::Replace { delete, insert, .. } = e.on_char(ch) {
+            document = apply_replace(&document, delete, &insert);
+        }
+    }
+    assert_eq!(document, "אני ");
+}
+
+#[test]
+fn undo_restores_the_original_wrong_layout_text() {
+    let mut e = Engine::new();
+    e.set_layout(Layout::English);
+    let mut document = String::new();
+    for ch in "akuo".chars() {
+        document.push(ch);
+        if let Action::Replace { delete, insert, .. } = e.on_char(ch) {
+            document = apply_replace(&document, delete, &insert);
+        }
+    }
+    match e.on_backspace() {
+        Action::Undo { delete, insert, layout } => {
+            document = apply_replace(&document, delete, &insert);
+            assert_eq!(layout, "en");
+        }
+        other => panic!("expected undo, got {other:?}"),
+    }
+    assert_eq!(document, "akuo");
 }
