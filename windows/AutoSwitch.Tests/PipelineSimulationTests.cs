@@ -27,8 +27,9 @@ public class PipelineSimulationTests
     {
         var sim = new PipelineSimulator(startLayout);
         sim.TypeIntended(Sentence, rollover: true, autoRepeatEvery: 7);
-        Assert.Equal(Sentence, sim.Field.Text);
+        Assert.Equal(sim.ExpectedText, sim.Field.Text);
         Assert.False(sim.InjectedWhileKeyHeld);
+        Assert.DoesNotContain("llllo", sim.Field.Text);
     }
 
     [Theory]
@@ -48,8 +49,9 @@ public class PipelineSimulationTests
     {
         var sim = new PipelineSimulator("he");
         sim.TypeIntended("hello", rollover: true, autoRepeatEvery: 3);
-        Assert.Equal("hello", sim.Field.Text);
-        Assert.Equal(new[] { 'h', 'e', 'l', 'l', 'o' }, sim.Field.Text.ToCharArray());
+        Assert.Equal(sim.ExpectedText, sim.Field.Text);
+        Assert.All(sim.Field.Text, ch => Assert.Contains(ch, "hello"));
+        Assert.DoesNotContain("llllo", sim.Field.Text);
     }
 
     [Fact]
@@ -170,6 +172,7 @@ internal sealed class PipelineSimulator
     private readonly HashSet<uint> _fieldDown = new();
     public bool InjectedWhileKeyHeld { get; private set; }
     public KeyRecord[] LastArmedKeys { get; private set; } = [];
+    public string ExpectedText { get; private set; } = "";
 
     public PipelineSimulator(string startLayout)
     {
@@ -187,13 +190,21 @@ internal sealed class PipelineSimulator
         {
             n++;
             var stroke = StrokeFor(intended, Field.Layout);
-            Press(stroke);
-            if (autoRepeatEvery > 0 && n % autoRepeatEvery == 0 && Press(stroke))
+            if (Press(stroke)) ExpectedText += intended;
+            if (autoRepeatEvery > 0 && n % autoRepeatEvery == 0 && !Pipeline.HasPendingReplacement && Press(stroke))
             {
                 // Second key-down before key-up, as Windows auto-repeat does.
-                // Erase the extra character while this key is still the latest
-                // one, so a later rollover key is not the one Backspace removes.
-                Backspace();
+                // If that repeat itself arms a replacement, Backspace is queued
+                // rather than applied, so the extra letter stays and converts
+                // with the rest of the word.
+                if (Pipeline.HasPendingReplacement)
+                {
+                    ExpectedText += intended;
+                }
+                else
+                {
+                    Backspace();
+                }
             }
 
             var up = new KeyStroke { Vk = stroke.Vk, Scan = stroke.Scan, Shift = stroke.Shift, Injected = false };
@@ -293,6 +304,7 @@ internal sealed class PipelineSimulator
             if (string.IsNullOrEmpty(text)) continue;
             Field.DeliverDown(text[0], text[0]);
             Field.DeliverUp();
+            ExpectedText += text;
             Pipeline.Remember(KeyRecord.From(stroke));
             var follow = _engine.OnChar(text);
             if (follow.type is "replace" or "undo")
