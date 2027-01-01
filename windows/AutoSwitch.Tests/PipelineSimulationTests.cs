@@ -121,6 +121,10 @@ internal sealed class PipelineSimulator
         foreach (var stroke in _pipeline.TakeReplay())
         {
             var text = LayoutMap.FromVirtualKey(stroke.Vk, Field.Layout, false);
+            if (string.IsNullOrEmpty(text))
+            {
+                text = stroke.Text;
+            }
             if (string.IsNullOrEmpty(text)) continue;
             Field.KeyDown(text[0], text[0]);
             Field.KeyUp(stroke.Vk);
