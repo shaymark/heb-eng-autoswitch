@@ -138,6 +138,10 @@ impl Engine {
         action
     }
 
+    pub fn disarm_undo(&mut self) {
+        self.undo_armed = false;
+    }
+
     pub fn on_backspace(&mut self) -> Action {
         if !self.enabled {
             return Action::None;

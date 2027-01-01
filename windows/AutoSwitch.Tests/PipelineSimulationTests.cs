@@ -27,7 +27,7 @@ public class PipelineSimulationTests
     {
         var sim = new PipelineSimulator(startLayout);
         sim.TypeIntended(Sentence, rollover: true, autoRepeatEvery: 7);
-        Assert.Equal(sim.ExpectedText, sim.Field.Text);
+        Assert.Equal(Sentence, sim.Field.Text);
         Assert.False(sim.InjectedWhileKeyHeld);
         Assert.DoesNotContain("llllo", sim.Field.Text);
     }
@@ -49,9 +49,26 @@ public class PipelineSimulationTests
     {
         var sim = new PipelineSimulator("he");
         sim.TypeIntended("hello", rollover: true, autoRepeatEvery: 3);
-        Assert.Equal(sim.ExpectedText, sim.Field.Text);
-        Assert.All(sim.Field.Text, ch => Assert.Contains(ch, "hello"));
+        Assert.Equal("hello", sim.Field.Text);
         Assert.DoesNotContain("llllo", sim.Field.Text);
+        Assert.DoesNotContain("helllo", sim.Field.Text);
+    }
+
+    [Fact]
+    public void BackspaceDuringReplacementIsAppliedToTheCorrectedText()
+    {
+        var sim = new PipelineSimulator("he");
+        var typed = 0;
+        foreach (var ch in "hello")
+        {
+            typed++;
+            sim.TypeIntended(ch.ToString(), rollover: false, autoRepeatEvery: 0, flush: false);
+            if (sim.Pipeline.HasPendingReplacement) break;
+        }
+        Assert.True(sim.Pipeline.HasPendingReplacement);
+        sim.Backspace();
+        sim.FlushPending();
+        Assert.Equal("hello"[..(typed - 1)], sim.Field.Text);
     }
 
     [Fact]
@@ -190,21 +207,16 @@ internal sealed class PipelineSimulator
         {
             n++;
             var stroke = StrokeFor(intended, Field.Layout);
-            if (Press(stroke)) ExpectedText += intended;
-            if (autoRepeatEvery > 0 && n % autoRepeatEvery == 0 && !Pipeline.HasPendingReplacement && Press(stroke))
+            Press(stroke);
+            if (autoRepeatEvery > 0 && n % autoRepeatEvery == 0)
             {
-                // Second key-down before key-up, as Windows auto-repeat does.
-                // If that repeat itself arms a replacement, Backspace is queued
-                // rather than applied, so the extra letter stays and converts
-                // with the rest of the word.
-                if (Pipeline.HasPendingReplacement)
-                {
-                    ExpectedText += intended;
-                }
-                else
-                {
-                    Backspace();
-                }
+                // Second key-down before key-up. If a replacement is already
+                // armed, the pipeline swallows the repeat. If the repeat lands
+                // and arms the replacement, the replacement deletes that extra
+                // letter and does not type it back. Otherwise erase it so the
+                // intended sentence stays unchanged.
+                var landed = Press(stroke);
+                if (landed && !Pipeline.HasPendingReplacement) Backspace();
             }
 
             var up = new KeyStroke { Vk = stroke.Vk, Scan = stroke.Scan, Shift = stroke.Shift, Injected = false };
@@ -236,12 +248,18 @@ internal sealed class PipelineSimulator
         Press(StrokeFor(intended, Field.Layout));
     }
 
+    public void FlushPending() => FlushAfterDelivery();
+
     public void Backspace()
     {
         var stroke = new KeyStroke { Vk = NativeMethods.VK_BACK, Scan = 0x0E, Text = "", Injected = false };
         var decision = Pipeline.OnKeyDown(stroke, Field.Layout);
         if (!decision.Swallow) Field.Backspace();
         Pipeline.OnKeyUp(stroke);
+        if (decision.Swallow && Pipeline.HasPendingReplacement)
+        {
+            // Queued until the replacement finishes; Flush applies it.
+        }
     }
 
     private bool Press(KeyStroke stroke)
@@ -299,12 +317,19 @@ internal sealed class PipelineSimulator
 
         foreach (var stroke in Pipeline.TakeReplay())
         {
+            if (stroke.Vk == NativeMethods.VK_BACK)
+            {
+                _engine.DisarmUndo();
+                Field.Backspace();
+                _engine.OnBackspace();
+                continue;
+            }
+
             var text = LayoutMap.FromVirtualKey(stroke.Vk, Field.Layout, stroke.Shift);
             if (string.IsNullOrEmpty(text)) text = stroke.Text;
             if (string.IsNullOrEmpty(text)) continue;
             Field.DeliverDown(text[0], text[0]);
             Field.DeliverUp();
-            ExpectedText += text;
             Pipeline.Remember(KeyRecord.From(stroke));
             var follow = _engine.OnChar(text);
             if (follow.type is "replace" or "undo")
@@ -407,7 +432,8 @@ internal sealed class VirtualTextField
             _chars.RemoveAt(_chars.Count - 1);
         }
 
-        if (pending.Keys.Length == action.delete)
+        if (pending.Keys.Length > 0 && pending.Keys.Length <= action.delete
+            && InputEvents.Predict(pending.Keys, Layout) == (action.insert ?? ""))
         {
             foreach (var key in pending.Keys)
             {

@@ -24,7 +24,10 @@ internal static class TextInjector
         var insert = action.insert ?? "";
         var target = string.IsNullOrEmpty(action.layout) ? layoutBefore : action.layout;
         var predicted = keys.Count > 0 ? InputEvents.Predict(keys, target) : "";
-        var useScancodes = keys.Count == action.delete
+        // keys may be shorter than delete when auto-repeat characters were
+        // removed from the field but are not replayed.
+        var useScancodes = keys.Count > 0
+            && keys.Count <= action.delete
             && predicted == insert
             && keys.All(k => (k.Scan != 0 ? k.Scan : LayoutMap.ScanForVirtualKey(k.Vk)) != 0);
 
@@ -95,6 +98,13 @@ internal static class TextInjector
         }
 
         return TypeText(predicted.Length > 0 ? predicted : string.Concat(keys.Select(k => k.Text)));
+    }
+
+    public static bool Backspace()
+    {
+        var events = InputEvents.ForReplacement(1, "");
+        var sent = Send(events, out _);
+        return sent == events.Length;
     }
 
     public static bool TypeText(string text)

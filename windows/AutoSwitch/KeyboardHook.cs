@@ -192,6 +192,16 @@ internal sealed class KeyboardHook : IDisposable
         var layout = LayoutSwitcher.CurrentLayout() ?? "en";
         foreach (var stroke in replay)
         {
+            if (stroke.Vk == NativeMethods.VK_BACK)
+            {
+                // Pressed during the replacement window. Apply it to the
+                // corrected text instead of undoing the conversion.
+                _core.DisarmUndo();
+                TextInjector.Backspace();
+                _core.OnBackspace();
+                continue;
+            }
+
             var record = KeyRecord.From(stroke);
             var text = LayoutMap.FromVirtualKey(record.Vk, layout, record.Shift);
             if (string.IsNullOrEmpty(text)) text = stroke.Text;

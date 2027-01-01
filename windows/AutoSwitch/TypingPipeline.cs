@@ -16,18 +16,20 @@ internal sealed class KeyRecord
     public bool Shift { get; }
     public bool Extended { get; }
     public string Text { get; }
+    public bool Repeat { get; }
 
-    public KeyRecord(uint vk, uint scan, bool shift, bool extended, string text)
+    public KeyRecord(uint vk, uint scan, bool shift, bool extended, string text, bool repeat = false)
     {
         Vk = vk;
         Scan = scan;
         Shift = shift;
         Extended = extended;
         Text = text;
+        Repeat = repeat;
     }
 
-    public static KeyRecord From(KeyStroke stroke) =>
-        new(stroke.Vk, stroke.Scan, stroke.Shift, stroke.Extended, stroke.Text);
+    public static KeyRecord From(KeyStroke stroke, bool repeat = false) =>
+        new(stroke.Vk, stroke.Scan, stroke.Shift, stroke.Extended, stroke.Text, repeat || stroke.Repeat);
 }
 
 internal sealed class KeyStroke
@@ -93,7 +95,13 @@ internal sealed class TypingPipeline
         if (_pending != null || _busy)
         {
             _swallowed.Add(stroke.Vk);
-            _replay.Add(Clone(stroke, repeat));
+            // Auto-repeat while a replacement is armed must not land and must
+            // not be replayed. A real Backspace is queued and applied after
+            // the replacement, against the corrected text.
+            if (!repeat || stroke.Vk == NativeMethods.VK_BACK)
+            {
+                _replay.Add(Clone(stroke, repeat));
+            }
             return new PipelineDecision { Swallow = true };
         }
 
@@ -116,7 +124,7 @@ internal sealed class TypingPipeline
             return new PipelineDecision { Swallow = false };
         }
 
-        _history.Add(KeyRecord.From(stroke));
+        _history.Add(KeyRecord.From(stroke, repeat));
         var action = Snapshot(_engine.OnChar(stroke.Text));
         if (action.type is "replace" or "undo")
         {
@@ -176,7 +184,7 @@ internal sealed class TypingPipeline
                     && (action.insert?.Length ?? 0) == pending.Keys.Length;
             if (!consumedBoundary)
             {
-                _history.AddRange(pending.Keys.Select(k => new KeyRecord(k.Vk, k.Scan, k.Shift, k.Extended, k.Text)));
+                _history.AddRange(pending.Keys.Select(k => new KeyRecord(k.Vk, k.Scan, k.Shift, k.Extended, k.Text, k.Repeat)));
             }
             else
             {
@@ -213,11 +221,22 @@ internal sealed class TypingPipeline
 
     private void Arm(CoreAction action, string layout)
     {
-        var take = Math.Min(Math.Max(action.delete, 0), _history.Count);
-        var keys = _history.Skip(_history.Count - take).Select(k => new KeyRecord(k.Vk, k.Scan, k.Shift, k.Extended, k.Text)).ToArray();
+        var snapshot = Snapshot(action);
+        var take = Math.Min(Math.Max(snapshot.delete, 0), _history.Count);
+        var window = _history.Skip(_history.Count - take).ToArray();
+        // Repeat key-downs are deleted with the word but not replayed, so the
+        // corrected text does not gain an extra copy of that letter.
+        var keys = window.Where(k => !k.Repeat)
+            .Select(k => new KeyRecord(k.Vk, k.Scan, k.Shift, k.Extended, k.Text))
+            .ToArray();
+        if (keys.Length != window.Length && !string.IsNullOrEmpty(snapshot.layout))
+        {
+            var planned = InputEvents.Predict(keys, snapshot.layout);
+            if (planned.Length == keys.Length) snapshot.insert = planned;
+        }
         _pending = new PendingReplacement
         {
-            Action = Snapshot(action),
+            Action = snapshot,
             Keys = keys,
             LayoutBefore = layout
         };
