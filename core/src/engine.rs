@@ -26,10 +26,6 @@ pub enum Action {
 }
 
 impl Action {
-    pub fn none() -> Self {
-        Action::None
-    }
-
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).unwrap_or_else(|_| "{\"type\":\"none\"}".to_string())
     }
@@ -58,6 +54,8 @@ pub struct Engine {
     last_fix: Option<LastFix>,
     undo_armed: bool,
     prev_converted: bool,
+    /// Unconverted words typed since the last layout change, reset, or hard stop.
+    run: Vec<String>,
 }
 
 impl Engine {
@@ -71,6 +69,7 @@ impl Engine {
             last_fix: None,
             undo_armed: false,
             prev_converted: false,
+            run: Vec::new(),
         }
     }
 
@@ -101,6 +100,7 @@ impl Engine {
         self.last_fix = None;
         self.undo_armed = false;
         self.prev_converted = false;
+        self.run.clear();
     }
 
     pub fn on_char(&mut self, ch: char) -> Action {
@@ -120,6 +120,7 @@ impl Engine {
             // Other punctuation ends the token without being part of it.
             let action = self.evaluate(Trigger::Boundary, Some(ch), false);
             self.current.clear();
+            self.run.clear();
             return action;
         }
 
@@ -128,17 +129,55 @@ impl Engine {
     }
 
     fn on_boundary(&mut self, ch: char) -> Action {
-        let action = self.evaluate(Trigger::Boundary, Some(ch), true);
-        if matches!(action, Action::None) {
-            if !self.current.is_empty() {
-                self.committed = Some(Committed {
-                    text: self.current.clone(),
-                    boundary: Some(ch),
-                });
+        // A space can finish a short run of words that only make sense together.
+        // Try that before the single-word decision so an ambiguous word such as
+        // "are" can still convert with its neighbors.
+        if ch == ' ' && !self.current.is_empty() {
+            self.run.push(self.current.clone());
+            if self.run.len() > 4 {
+                self.run.remove(0);
             }
-            self.current.clear();
+            if let Some(action) = self.replace_run(ch) {
+                return action;
+            }
+        } else {
+            self.run.clear();
         }
-        action
+
+        let action = self.evaluate(Trigger::Boundary, Some(ch), true);
+        if !matches!(action, Action::None) {
+            self.run.clear();
+            return action;
+        }
+        if !self.current.is_empty() {
+            self.committed = Some(Committed {
+                text: self.current.clone(),
+                boundary: Some(ch),
+            });
+        }
+        self.current.clear();
+        Action::None
+    }
+
+    fn replace_run(&mut self, boundary: char) -> Option<Action> {
+        if self.run.len() < 2 {
+            return None;
+        }
+        let chars = self.run.iter().map(|w| w.chars().count()).sum::<usize>()
+            + self.run.len().saturating_sub(1);
+        if chars > 48 {
+            return None;
+        }
+        let converted = crate::detect::convert_run(
+            &self.run,
+            self.layout,
+            &self.config,
+            self.other_language_context(),
+        )?;
+        self.current = self.run.join(" ");
+        let action = self.apply_replace(converted, self.layout.other(), Some(boundary), true);
+        self.prev_converted = true;
+        Some(action)
     }
 
     pub fn disarm_undo(&mut self) {
@@ -253,6 +292,8 @@ impl Engine {
         });
         self.undo_armed = true;
         self.layout = target;
+        // Words typed before the switch belong to the previous layout.
+        self.run.clear();
         self.committed = Some(Committed {
             text: converted.clone(),
             boundary: used_boundary,

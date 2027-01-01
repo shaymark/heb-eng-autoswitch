@@ -131,10 +131,20 @@ fn strip_token(token: &str) -> &str {
     token.trim_matches(|c: char| matches!(c, '"' | '(' | ')' | '{' | '}' | '“' | '”'))
 }
 
+fn pure_script(token: &str, layout: Layout) -> bool {
+    token.chars().all(|c| match layout {
+        Layout::English => c.is_ascii_alphabetic(),
+        Layout::Hebrew => crate::layout::is_hebrew_letter(c),
+    })
+}
+
 fn letter_len(token: &str) -> usize {
     token
         .chars()
-        .filter(|c| c.is_alphabetic() || crate::layout::is_hebrew_letter(*c) || matches!(c, ',' | '.' | ';' | '\'' | '/' | '[' | ']' | '`'))
+        .filter(|c| {
+            crate::layout::is_token_char(*c, Layout::English)
+                || crate::layout::is_token_char(*c, Layout::Hebrew)
+        })
         .count()
 }
 
@@ -270,6 +280,14 @@ pub fn detect_with_context(
             )
         }
     };
+    // A letter key that produced punctuation (w -> ' on Hebrew, comma -> ת on
+    // English) is part of the word, but the token is not a word in the current
+    // language. Scoring only the Hebrew letters would treat ים' as ים.
+    let (current_score, current_known) = if pure_script(core, current) {
+        (current_score, current_known)
+    } else {
+        (0.0, false)
+    };
 
     if trigger == Trigger::Manual {
         // Manual conversion always flips, unless the token is empty.
@@ -320,6 +338,40 @@ pub fn detect_with_context(
     }
 
     fail("no-match", current_score, converted_score)
+}
+
+/// Score a short run of unconverted words. Returns the converted phrase when
+/// the run as a whole is gibberish now and real text in the other layout.
+pub fn convert_run(
+    words: &[String],
+    current: Layout,
+    config: &DetectConfig,
+    context: bool,
+) -> Option<String> {
+    if words.len() < 2 || words.len() > 4 {
+        return None;
+    }
+    let mut current_sum = 0.0;
+    let mut converted_sum = 0.0;
+    let mut converted_words = Vec::new();
+    for word in words {
+        let detection = detect_with_context(word, current, Trigger::Boundary, config, context);
+        // A word that is already real text in the active layout means this run
+        // is not a wrong-layout phrase. Converting it would undo a correction,
+        // for example turning "hello" back into יקךךם.
+        if detection.reason == "current-is-word" && pure_script(word, current) {
+            return None;
+        }
+        current_sum += detection.current_score;
+        converted_sum += detection.converted_score;
+        converted_words.push(convert_text(word, current, current.other()));
+    }
+    let n = words.len() as f64;
+    if converted_sum / n >= 0.52 && current_sum / n < 0.48 && converted_sum >= current_sum + 0.35 * n {
+        Some(converted_words.join(" "))
+    } else {
+        None
+    }
 }
 
 /// Pick the conversion direction for a selection when layout is unknown.

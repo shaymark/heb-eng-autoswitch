@@ -2,6 +2,8 @@ namespace AutoSwitch;
 
 internal static class LayoutMap
 {
+    // Unshifted US QWERTY for each virtual key. Hebrew is the same physical
+    // keys under SI-1452, so the Hebrew table is derived from this one.
     private static readonly Dictionary<uint, char> English = new()
     {
         [0x51] = 'q', [0x57] = 'w', [0x45] = 'e', [0x52] = 'r', [0x54] = 't',
@@ -14,17 +16,22 @@ internal static class LayoutMap
         [0xDB] = '[', [0xDD] = ']', [0xC0] = '`', [0x20] = ' '
     };
 
-    private static readonly Dictionary<uint, char> Hebrew = new()
+    // SI-1452: the character a US key produces on the Hebrew layout.
+    private static readonly Dictionary<char, char> EnToHe = new()
     {
-        [0x51] = '/', [0x57] = '\'', [0x45] = 'ק', [0x52] = 'ר', [0x54] = 'א',
-        [0x59] = 'ט', [0x55] = 'ו', [0x49] = 'ן', [0x4F] = 'ם', [0x50] = 'פ',
-        [0x41] = 'ש', [0x53] = 'ד', [0x44] = 'ג', [0x46] = 'כ', [0x47] = 'ע',
-        [0x48] = 'י', [0x4A] = 'ח', [0x4B] = 'ל', [0x4C] = 'ך',
-        [0x5A] = 'ז', [0x58] = 'ס', [0x43] = 'ב', [0x56] = 'ה', [0x42] = 'נ',
-        [0x4E] = 'מ', [0x4D] = 'צ',
-        [0xBA] = 'ף', [0xDE] = ',', [0xBC] = 'ת', [0xBE] = 'ץ', [0xBF] = '.',
-        [0xDB] = ']', [0xDD] = '[', [0xC0] = ';', [0x20] = ' '
+        ['`'] = ';', ['q'] = '/', ['w'] = '\'', ['e'] = 'ק', ['r'] = 'ר',
+        ['t'] = 'א', ['y'] = 'ט', ['u'] = 'ו', ['i'] = 'ן', ['o'] = 'ם',
+        ['p'] = 'פ', ['['] = ']', [']'] = '[',
+        ['a'] = 'ש', ['s'] = 'ד', ['d'] = 'ג', ['f'] = 'כ', ['g'] = 'ע',
+        ['h'] = 'י', ['j'] = 'ח', ['k'] = 'ל', ['l'] = 'ך', [';'] = 'ף',
+        ['\''] = ',', ['z'] = 'ז', ['x'] = 'ס', ['c'] = 'ב', ['v'] = 'ה',
+        ['b'] = 'נ', ['n'] = 'מ', ['m'] = 'צ', [','] = 'ת', ['.'] = 'ץ',
+        ['/'] = '.'
     };
+
+    private static readonly Dictionary<uint, char> Hebrew = English.ToDictionary(
+        pair => pair.Key,
+        pair => EnToHe.TryGetValue(pair.Value, out var he) ? he : pair.Value);
 
     // Set-1 scan codes for the US physical keys. Replay uses these, not the
     // virtual-key code, so the foreground layout — not our process — produces

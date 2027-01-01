@@ -7,7 +7,6 @@ final class EventTap {
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private let core: CoreBridge
-    private var injecting = false
     private var keysDown = Set<Int64>()
     private var pendingAction: CoreAction?
     private var swallowedKeys = Set<Int64>()
@@ -20,6 +19,8 @@ final class EventTap {
         let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue)
             | (1 << CGEventType.keyUp.rawValue)
             | (1 << CGEventType.flagsChanged.rawValue)
+            | (1 << CGEventType.leftMouseDown.rawValue)
+            | (1 << CGEventType.rightMouseDown.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, refcon in
             guard let refcon else { return Unmanaged.passUnretained(event) }
             let tap = Unmanaged<EventTap>.fromOpaque(refcon).takeUnretainedValue()
@@ -65,6 +66,11 @@ final class EventTap {
         }
 
         if event.getIntegerValueField(.eventSourceUserData) == TextInjector.magic {
+            return Unmanaged.passUnretained(event)
+        }
+
+        if type == .leftMouseDown || type == .rightMouseDown {
+            core.reset()
             return Unmanaged.passUnretained(event)
         }
 
@@ -157,7 +163,6 @@ final class EventTap {
     private func maybeApply(_ action: CoreAction) {
         guard action.type == "replace" || action.type == "undo" else { return }
         pendingAction = action
-        injecting = true
         flushPendingIfReady()
     }
 
@@ -169,7 +174,6 @@ final class EventTap {
             if let layout = action.layout {
                 self?.core.setLayout(layout)
             }
-            self?.injecting = false
         }
     }
 
@@ -207,11 +211,10 @@ final class EventTap {
         if needsCtrl != flags.contains(.maskControl) { return false }
         if needsAlt != flags.contains(.maskAlternate) { return false }
         let key = spec.split(separator: "+").last.map(String.init) ?? "l"
-        guard let scalar = key.unicodeScalars.first, key.count == 1 else { return false }
+        guard key.count == 1 else { return false }
         let chars = unicodeString(from: event).lowercased()
         if chars == key { return true }
         // When Hebrew layout is active the hotkey letter may arrive as a Hebrew character.
-        _ = scalar
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         return keyCode == Int64(kVK_ANSI_L) && key == "l"
     }

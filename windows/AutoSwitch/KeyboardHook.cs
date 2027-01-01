@@ -10,6 +10,9 @@ internal sealed class KeyboardHook : IDisposable
     private readonly NativeMethods.LowLevelKeyboardProc _proc;
     private readonly System.Windows.Forms.Timer _applyTimer;
     private IntPtr _hook;
+    private IntPtr _mouseHook;
+    private IntPtr _foreground;
+    private readonly NativeMethods.LowLevelKeyboardProc _mouseProc;
     private string _replayLayout = "en";
 
     public KeyboardHook(CoreNative core)
@@ -17,6 +20,7 @@ internal sealed class KeyboardHook : IDisposable
         _core = core;
         _pipeline = new TypingPipeline(core);
         _proc = HookCallback;
+        _mouseProc = MouseCallback;
         // Injection runs on this timer, never inside the hook callback.
         // The key-up that releases the trigger has to reach Windows first;
         // injecting while that key is still down turns every packet into it.
@@ -30,6 +34,7 @@ internal sealed class KeyboardHook : IDisposable
         using var module = process.MainModule;
         var handle = NativeMethods.GetModuleHandle(module?.ModuleName);
         _hook = NativeMethods.SetWindowsHookEx(NativeMethods.WH_KEYBOARD_LL, _proc, handle, 0);
+        _mouseHook = NativeMethods.SetWindowsHookEx(NativeMethods.WH_MOUSE_LL, _mouseProc, handle, 0);
     }
 
     public void PerformManualConvert()
@@ -54,6 +59,24 @@ internal sealed class KeyboardHook : IDisposable
             NativeMethods.UnhookWindowsHookEx(_hook);
             _hook = IntPtr.Zero;
         }
+        if (_mouseHook != IntPtr.Zero)
+        {
+            NativeMethods.UnhookWindowsHookEx(_mouseHook);
+            _mouseHook = IntPtr.Zero;
+        }
+    }
+
+    private IntPtr MouseCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        // A click ends the multi-word window. Never block the mouse hook.
+        if (nCode >= 0 && (wParam == (IntPtr)NativeMethods.WM_LBUTTONDOWN
+            || wParam == (IntPtr)NativeMethods.WM_RBUTTONDOWN
+            || wParam == (IntPtr)NativeMethods.WM_MBUTTONDOWN))
+        {
+            _core.Reset();
+            _pipeline.ResetHolds();
+        }
+        return NativeMethods.CallNextHookEx(_mouseHook, nCode, wParam, lParam);
     }
 
     private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -64,7 +87,7 @@ internal sealed class KeyboardHook : IDisposable
         }
 
         var isDown = wParam == NativeMethods.WM_KEYDOWN || wParam == NativeMethods.WM_SYSKEYDOWN;
-        var isUp = wParam == NativeMethods.WM_KEYUP || wParam == (IntPtr)0x0105;
+        var isUp = wParam == NativeMethods.WM_KEYUP || wParam == NativeMethods.WM_SYSKEYUP;
         if (!isDown && !isUp)
         {
             return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
@@ -120,6 +143,14 @@ internal sealed class KeyboardHook : IDisposable
             _core.Reset();
             _pipeline.ResetHolds();
             return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
+        }
+
+        var foreground = NativeMethods.GetForegroundWindow();
+        if (foreground != _foreground)
+        {
+            _foreground = foreground;
+            _core.Reset();
+            _pipeline.ResetHolds();
         }
 
         var layout = LayoutSwitcher.CurrentLayout();
@@ -220,11 +251,12 @@ internal sealed class KeyboardHook : IDisposable
             var follow = _core.OnChar(text);
             if (follow.type is "replace" or "undo")
             {
-                var keys = new[] { record };
+                // The replayed key may finish a longer word. Use the same key
+                // snapshot the normal replacement path uses.
                 ApplyNow(new PendingReplacement
                 {
                     Action = follow,
-                    Keys = keys,
+                    Keys = _pipeline.KeysFor(follow),
                     LayoutBefore = layout
                 });
                 layout = follow.layout ?? _replayLayout;
