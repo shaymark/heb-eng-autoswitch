@@ -17,6 +17,7 @@ internal sealed class SettingsForm : Form
     private readonly Button _close = new() { AutoSize = true };
 
     public event EventHandler? Saved;
+    private bool _reloading;
 
     public SettingsForm()
     {
@@ -31,6 +32,19 @@ internal sealed class SettingsForm : Form
     }
 
     public void Reload()
+    {
+        _reloading = true;
+        try
+        {
+            ReloadCore();
+        }
+        finally
+        {
+            _reloading = false;
+        }
+    }
+
+    private void ReloadCore()
     {
         Text = Loc.T("settingsTitle");
         RightToLeft = Loc.IsRtl ? RightToLeft.Yes : RightToLeft.No;
@@ -67,7 +81,7 @@ internal sealed class SettingsForm : Form
         };
         _language.SelectedIndexChanged += (_, _) =>
         {
-            if (_language.SelectedIndex < 0) return;
+            if (_reloading || _language.SelectedIndex < 0) return;
             SettingsStore.Current.UiLanguage = _language.SelectedIndex == 1 ? "en" : "he";
             SettingsStore.Save();
             Reload();

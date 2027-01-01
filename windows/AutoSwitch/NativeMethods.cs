@@ -43,22 +43,17 @@ internal static class NativeMethods
         public IntPtr dwExtraInfo;
     }
 
-    // On x64 the native INPUT union is 32 bytes because MOUSEINPUT is larger
-    // than KEYBDINPUT. Omitting MOUSEINPUT makes Marshal.SizeOf(INPUT) 32
-    // instead of 40, and SendInput rejects every call with ERROR_INVALID_PARAMETER.
-    [StructLayout(LayoutKind.Sequential)]
+    // x64 INPUT is 40 bytes: type at 0, union at 8. Keyboard fields are laid
+    // out explicitly so every event in a SendInput batch keeps its own wScan.
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
     public struct INPUT
     {
-        public uint type;
-        public InputUnion U;
-    }
-
-    [StructLayout(LayoutKind.Explicit)]
-    public struct InputUnion
-    {
-        [FieldOffset(0)] public MOUSEINPUT mi;
-        [FieldOffset(0)] public KEYBDINPUT ki;
-        [FieldOffset(0)] public HARDWAREINPUT hi;
+        [FieldOffset(0)] public uint type;
+        [FieldOffset(8)] public ushort wVk;
+        [FieldOffset(10)] public ushort wScan;
+        [FieldOffset(12)] public uint dwFlags;
+        [FieldOffset(16)] public uint time;
+        [FieldOffset(24)] public IntPtr dwExtraInfo;
     }
 
     [StructLayout(LayoutKind.Sequential)]

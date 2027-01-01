@@ -1,6 +1,6 @@
 [package]
 name = "autoswitch-core"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "MIT"
 description = "Hebrew/English keyboard layout mapping, gibberish detection, and conversion engine"

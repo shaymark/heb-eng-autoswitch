@@ -55,7 +55,19 @@ internal sealed class TrayContext : ApplicationContext
         menu.Items.Add(enabled);
         menu.Items.Add(Loc.T("convertLast"), null, (_, _) => _hook.PerformManualConvert());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(Loc.T("settings"), null, (_, _) => OpenSettings());
+        menu.Items.Add(Loc.T("settings"), null, (_, _) =>
+        {
+            // Open after the tray menu closes so the UI thread is not blocked
+            // inside the menu callback or the keyboard hook.
+            if (_tray.ContextMenuStrip?.InvokeRequired == true)
+            {
+                _tray.ContextMenuStrip.BeginInvoke(OpenSettings);
+            }
+            else
+            {
+                SynchronizationContext.Current?.Post(_ => OpenSettings(), null);
+            }
+        });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Loc.T("quit"), null, (_, _) => ExitThread());
         _tray.ContextMenuStrip = menu;
@@ -72,6 +84,16 @@ internal sealed class TrayContext : ApplicationContext
                 _core.ApplySettings();
                 RebuildMenu();
             };
+        }
+        if (_settings.InvokeRequired)
+        {
+            _settings.BeginInvoke(_settings.Reload);
+            _settings.BeginInvoke(() =>
+            {
+                _settings.Show();
+                _settings.Activate();
+            });
+            return;
         }
         _settings.Reload();
         _settings.Show();

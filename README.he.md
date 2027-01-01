@@ -8,12 +8,12 @@ AutoSwitch היא תוכנה חופשית בקוד פתוח ל־**macOS** ול־
 
 ## הורדה
 
-גרסה אחרונה: [v0.1.1](https://github.com/shaymark/heb-eng-autoswitch/releases/tag/v0.1.1)
+גרסה אחרונה: [v0.1.2](https://github.com/shaymark/heb-eng-autoswitch/releases/tag/v0.1.2)
 
 | מערכת | קובץ |
 | --- | --- |
-| macOS | [AutoSwitch-macOS.dmg](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.1/AutoSwitch-macOS.dmg) או [AutoSwitch-macOS.app.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.1/AutoSwitch-macOS.app.zip) |
-| Windows | [AutoSwitch-Windows.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.1/AutoSwitch-Windows.zip) |
+| macOS | [AutoSwitch-macOS.dmg](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.2/AutoSwitch-macOS.dmg) או [AutoSwitch-macOS.app.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.2/AutoSwitch-macOS.app.zip) |
+| Windows | [AutoSwitch-Windows.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.2/AutoSwitch-Windows.zip) |
 
 הבילדים **אינם חתומים**. זה צפוי בגרסת הקוד הפתוח הראשונה.
 
