@@ -47,6 +47,12 @@ internal sealed class CoreNative : IReplaceEngine, IDisposable
         return Decode(Native.autoswitch_engine_on_char(_engine, text));
     }
 
+    public void DisarmUndo()
+    {
+        if (_engine == IntPtr.Zero) return;
+        Native.autoswitch_engine_disarm_undo(_engine);
+    }
+
     public CoreAction OnBackspace()
     {
         if (_engine == IntPtr.Zero) return new CoreAction();
@@ -116,6 +122,9 @@ internal sealed class CoreNative : IReplaceEngine, IDisposable
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
         public static extern IntPtr autoswitch_engine_on_char(IntPtr engine, [MarshalAs(UnmanagedType.LPUTF8Str)] string utf8);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        public static extern void autoswitch_engine_disarm_undo(IntPtr engine);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr autoswitch_engine_on_backspace(IntPtr engine);

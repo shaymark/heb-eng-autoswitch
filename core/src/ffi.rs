@@ -83,6 +83,13 @@ pub extern "C" fn autoswitch_engine_on_char(engine: *mut Engine, utf8: *const c_
 }
 
 #[no_mangle]
+pub extern "C" fn autoswitch_engine_disarm_undo(engine: *mut Engine) {
+    if let Some(e) = unsafe { engine.as_mut() } {
+        e.disarm_undo();
+    }
+}
+
+#[no_mangle]
 pub extern "C" fn autoswitch_engine_on_backspace(engine: *mut Engine) -> *mut c_char {
     let Some(e) = (unsafe { engine.as_mut() }) else {
         return action_ptr(Action::None);

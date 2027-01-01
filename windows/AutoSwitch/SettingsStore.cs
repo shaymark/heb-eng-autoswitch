@@ -11,6 +11,7 @@ internal sealed class AppSettings
     public List<string> ExcludedApps { get; set; } = SettingsStore.DefaultExcluded.ToList();
     public bool LaunchAtLogin { get; set; }
     public string UiLanguage { get; set; } = "he";
+    public bool DebugLogging { get; set; }
 }
 
 internal static class SettingsStore

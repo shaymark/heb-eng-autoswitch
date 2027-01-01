@@ -4,6 +4,7 @@ internal sealed class SettingsForm : Form
 {
     private readonly CheckBox _enabled = new() { AutoSize = true };
     private readonly CheckBox _launch = new() { AutoSize = true };
+    private readonly CheckBox _debug = new() { AutoSize = true };
     private readonly TrackBar _sensitivity = new() { Minimum = 1, Maximum = 5, TickFrequency = 1, Width = 220 };
     private readonly TextBox _hotkey = new() { Width = 220 };
     private readonly TextBox _excluded = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Width = 420, Height = 140 };
@@ -22,7 +23,7 @@ internal sealed class SettingsForm : Form
     public SettingsForm()
     {
         Width = 500;
-        Height = 560;
+        Height = 620;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -51,6 +52,7 @@ internal sealed class SettingsForm : Form
         RightToLeftLayout = Loc.IsRtl;
         _enabled.Text = Loc.T("enableAuto");
         _launch.Text = Loc.T("launchAtLogin");
+        _debug.Text = Loc.T("debugLog");
         _sensLabel.Text = Loc.T("sensitivity") + " (" + Loc.T("conservative") + " → " + Loc.T("aggressive") + ")";
         _hotkeyLabel.Text = Loc.T("hotkey");
         _excludedLabel.Text = Loc.T("excluded");
@@ -60,6 +62,7 @@ internal sealed class SettingsForm : Form
         _close.Text = Loc.T("close");
         _enabled.Checked = SettingsStore.Current.Enabled;
         _launch.Checked = SettingsStore.Current.LaunchAtLogin;
+        _debug.Checked = SettingsStore.Current.DebugLogging;
         _sensitivity.Value = Math.Clamp(SettingsStore.Current.Sensitivity, 1, 5);
         _hotkey.Text = SettingsStore.Current.Hotkey;
         _excluded.Text = string.Join(Environment.NewLine, SettingsStore.Current.ExcludedApps);
@@ -91,6 +94,7 @@ internal sealed class SettingsForm : Form
         {
             SettingsStore.Current.Enabled = _enabled.Checked;
             SettingsStore.Current.LaunchAtLogin = _launch.Checked;
+            SettingsStore.Current.DebugLogging = _debug.Checked;
             SettingsStore.Current.Sensitivity = _sensitivity.Value;
             SettingsStore.Current.Hotkey = _hotkey.Text.Trim();
             SettingsStore.Current.ExcludedApps = _excluded.Text
@@ -112,6 +116,7 @@ internal sealed class SettingsForm : Form
         panel.Controls.Add(_excludedLabel);
         panel.Controls.Add(_excluded);
         panel.Controls.Add(_launch);
+        panel.Controls.Add(_debug);
         panel.Controls.Add(_languageLabel);
         panel.Controls.Add(_language);
         panel.Controls.Add(_privacy);

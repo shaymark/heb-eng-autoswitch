@@ -8,12 +8,12 @@ AutoSwitch היא תוכנה חופשית בקוד פתוח ל־**macOS** ול־
 
 ## הורדה
 
-גרסה אחרונה: [v0.1.3](https://github.com/shaymark/heb-eng-autoswitch/releases/tag/v0.1.3)
+גרסה אחרונה: [v0.1.4](https://github.com/shaymark/heb-eng-autoswitch/releases/tag/v0.1.4)
 
 | מערכת | קובץ |
 | --- | --- |
-| macOS | [AutoSwitch-macOS.dmg](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.3/AutoSwitch-macOS.dmg) או [AutoSwitch-macOS.app.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.3/AutoSwitch-macOS.app.zip) |
-| Windows | [AutoSwitch-Windows.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.3/AutoSwitch-Windows.zip) |
+| macOS | [AutoSwitch-macOS.dmg](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.4/AutoSwitch-macOS.dmg) או [AutoSwitch-macOS.app.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.4/AutoSwitch-macOS.app.zip) |
+| Windows | [AutoSwitch-Windows.zip](https://github.com/shaymark/heb-eng-autoswitch/releases/download/v0.1.4/AutoSwitch-Windows.zip) |
 
 הבילדים **אינם חתומים**. זה צפוי בגרסת הקוד הפתוח הראשונה.
 
@@ -37,10 +37,21 @@ AutoSwitch היא תוכנה חופשית בקוד פתוח ל־**macOS** ול־
 
 - אין גישה לרשת
 - אין טלמטריה
-- אין שמירה של הקשות
+- אין שמירה של הקשות, אלא אם מפעילים במפורש את יומן הניפוי ב־Windows
 - המילונים והזיהוי רצים מקומית
 
 האפליקציות לא שולחות טקסט מוקלד לשום מקום.
+
+### יומן ניפוי ב־Windows
+
+היומן כבוי כברירת מחדל. כדי לתעד המרה שעדיין יוצאת שגויה:
+
+1. פתחו הגדרות מתפריט המגש.
+2. סמנו **יומן ניפוי מקומי (debug.log)** ושמרו.
+3. שחזרו את הבעיה.
+4. פתחו את `%LOCALAPPDATA%\AutoSwitch\debug.log` (למשל `C:\Users\<you>\AppData\Local\AutoSwitch\debug.log`).
+
+כל שורת המרה רושמת את המקשים שנאגרו, את כיוון ההמרה, את הפלט המתוכנן, את רצף `SendInput` ואת ערך החזרה של `SendInput`. הקובץ נשאר על המחשב. כבו את הסימון כשסיימתם.
 
 ## התקנה ב־macOS
 
