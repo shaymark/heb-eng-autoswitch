@@ -68,7 +68,13 @@ public class PipelineSimulationTests
         // inside the hook, before Windows delivered that key-up. The key still
         // read as down, so "hell" became "llll" and the following "o" made "llllo".
         var field = new VirtualTextField("he");
-        field.DeliverDown('ך', 'l');
+        foreach (var typed in "יקךך")
+        {
+            field.DeliverDown(typed, 'l');
+            if (typed != 'ך' || field.Text.Length < 4) field.DeliverUp();
+        }
+        Assert.True(field.KeyIsDown);
+        for (var i = 0; i < 4; i++) field.Backspace();
         field.InjectUnicode("hell", keyStillDown: true);
         field.DeliverUp();
         field.Layout = "en";
@@ -161,6 +167,7 @@ internal sealed class PipelineSimulator
     private readonly CoreNative _engine;
     public TypingPipeline Pipeline { get; }
     public VirtualTextField Field { get; }
+    private readonly HashSet<uint> _fieldDown = new();
     public bool InjectedWhileKeyHeld { get; private set; }
     public KeyRecord[] LastArmedKeys { get; private set; } = [];
 
@@ -235,7 +242,15 @@ internal sealed class PipelineSimulator
         }
         if (!decision.Swallow && stroke.Text.Length > 0)
         {
-            Field.DeliverDown(stroke.Text[0], stroke.Text[0]);
+            // Auto-repeat types another character but does not press the key again.
+            if (!_fieldDown.Add(stroke.Vk))
+            {
+                Field.DeliverRepeat(stroke.Text[0]);
+            }
+            else
+            {
+                Field.DeliverDown(stroke.Text[0], stroke.Text[0]);
+            }
             return true;
         }
         return false;
@@ -246,6 +261,7 @@ internal sealed class PipelineSimulator
         var decision = Pipeline.OnKeyUp(up);
         if (!decision.Swallow)
         {
+            _fieldDown.Remove(up.Vk);
             Field.DeliverUp();
         }
     }
@@ -341,6 +357,12 @@ internal sealed class VirtualTextField
     {
         _heldChar = held == default ? produced : held;
         _downCount++;
+        _chars.Add(produced);
+    }
+
+    public void DeliverRepeat(char produced)
+    {
+        _heldChar = produced;
         _chars.Add(produced);
     }
 
