@@ -1,0 +1,15 @@
+AutoSwitch
+Copyright (c) 2027 AutoSwitch contributors
+Licensed under the MIT License. See LICENSE.
+
+Third-party data
+----------------
+
+English and Hebrew frequency lists are derived from hermitdave/FrequencyWords
+(https://github.com/hermitdave/FrequencyWords), content licensed under
+CC BY-SA 4.0. The processed files live in core/data/en_freq.txt and
+core/data/he_freq.txt.
+
+Additional Hebrew surface forms come from roni5604/hebrew-words-db
+(https://github.com/roni5604/hebrew-words-db), dedicated to the public domain
+under CC0-1.0. The processed file lives in core/data/he_words.txt.
