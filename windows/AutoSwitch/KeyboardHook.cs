@@ -6,19 +6,18 @@ namespace AutoSwitch;
 internal sealed class KeyboardHook : IDisposable
 {
     private readonly CoreNative _core;
+    private readonly TypingPipeline _pipeline;
     private readonly NativeMethods.LowLevelKeyboardProc _proc;
     private readonly System.Windows.Forms.Timer _applyTimer;
-    private readonly Queue<CoreAction> _pending = new();
-    private readonly List<NativeMethods.INPUT> _replay = new();
     private IntPtr _hook;
-    private bool _injecting;
 
     public KeyboardHook(CoreNative core)
     {
         _core = core;
+        _pipeline = new TypingPipeline(core);
         _proc = HookCallback;
-        _applyTimer = new System.Windows.Forms.Timer { Interval = 25 };
-        _applyTimer.Tick += (_, _) => FlushPending();
+        _applyTimer = new System.Windows.Forms.Timer { Interval = 15 };
+        _applyTimer.Tick += (_, _) => FlushIfReady();
     }
 
     public void Start()
@@ -34,7 +33,11 @@ internal sealed class KeyboardHook : IDisposable
         if (FocusGuard.ShouldIgnoreTyping()) return;
         var layout = LayoutSwitcher.CurrentLayout() ?? "en";
         _core.SetLayout(layout);
-        QueueApply(_core.ConvertLast());
+        var action = _core.ConvertLast();
+        if (action.type is "replace" or "undo")
+        {
+            ApplyNow(action);
+        }
     }
 
     public void Dispose()
@@ -63,34 +66,26 @@ internal sealed class KeyboardHook : IDisposable
         }
 
         var info = Marshal.PtrToStructure<NativeMethods.KBDLLHOOKSTRUCT>(lParam);
-        if (info.dwExtraInfo == NativeMethods.InjectMagic || (info.flags & NativeMethods.LLKHF_INJECTED) != 0)
+        var injected = info.dwExtraInfo == NativeMethods.InjectMagic
+            || (info.flags & NativeMethods.LLKHF_INJECTED) != 0;
+        if (injected)
         {
             return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
         }
 
-        // Never block in the hook. While a replacement is in flight, swallow
-        // user keys and replay them afterwards so they are not mixed into the
-        // Backspace/retype sequence.
-        if (_injecting || _pending.Count > 0)
+        var stroke = new KeyStroke
         {
-            if (isDown)
-            {
-                var replayText = Translate(info);
-                if (!string.IsNullOrEmpty(replayText))
-                {
-                    foreach (var ch in replayText)
-                    {
-                        _replay.Add(InputEvents.Key(0, ch, keyUp: false, unicode: true));
-                        _replay.Add(InputEvents.Key(0, ch, keyUp: true, unicode: true));
-                    }
-                }
-            }
-            return (IntPtr)1;
-        }
+            Vk = info.vkCode,
+            Scan = info.scanCode,
+            Text = isDown ? Translate(info) : "",
+            Injected = false
+        };
 
-        if (!isDown)
+        if (isUp)
         {
-            return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
+            var up = _pipeline.OnKeyUp(stroke);
+            FlushIfReady();
+            return up.Swallow ? (IntPtr)1 : NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
         }
 
         if (MatchesHotkey(info.vkCode))
@@ -102,6 +97,7 @@ internal sealed class KeyboardHook : IDisposable
         if (IsModifierDown())
         {
             _core.Reset();
+            _pipeline.ResetHolds();
             return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
         }
 
@@ -116,18 +112,6 @@ internal sealed class KeyboardHook : IDisposable
         {
             return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
         }
-        _core.SetLayout(layout);
-
-        if (info.vkCode == NativeMethods.VK_BACK)
-        {
-            var undo = _core.OnBackspace();
-            if (undo.type == "undo")
-            {
-                QueueApply(undo);
-                return (IntPtr)1;
-            }
-            return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
-        }
 
         if (info.vkCode is NativeMethods.VK_LEFT or NativeMethods.VK_RIGHT or NativeMethods.VK_UP
             or NativeMethods.VK_DOWN or NativeMethods.VK_ESCAPE or NativeMethods.VK_DELETE)
@@ -136,60 +120,73 @@ internal sealed class KeyboardHook : IDisposable
             return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
         }
 
-        var text = Translate(info);
-        if (!string.IsNullOrEmpty(text))
+        var decision = _pipeline.OnKeyDown(stroke, layout);
+        if (decision.Replacement != null)
         {
-            var action = _core.OnChar(text);
-            if (action.type is "replace" or "undo")
-            {
-                QueueApply(action);
-            }
+            _applyTimer.Stop();
+            _applyTimer.Start();
         }
 
-        return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
+        return decision.Swallow ? (IntPtr)1 : NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
     }
 
-    private void QueueApply(CoreAction action)
+    private void FlushIfReady()
     {
-        if (action.type is not ("replace" or "undo")) return;
-        _pending.Enqueue(action);
-        _injecting = true;
-        _applyTimer.Stop();
-        _applyTimer.Start();
-    }
-
-    private void FlushPending()
-    {
-        _applyTimer.Stop();
-        try
+        if (!_pipeline.TryTakeReplacement(out var action))
         {
-            while (_pending.Count > 0)
+            if (_pipeline.HasPendingReplacement)
             {
-                var action = _pending.Dequeue();
-                TextInjector.Apply(action);
-                if (!string.IsNullOrEmpty(action.layout))
-                {
-                    _core.SetLayout(action.layout);
-                }
+                _applyTimer.Stop();
+                _applyTimer.Start();
             }
-
-            if (_replay.Count > 0)
+            else
             {
-                var replay = _replay.ToArray();
-                _replay.Clear();
-                TextInjector.Send(replay);
-                foreach (var input in replay)
-                {
-                    if ((input.dwFlags & NativeMethods.KEYEVENTF_KEYUP) == 0 && input.wScan != 0)
-                    {
-                        _core.OnChar(char.ConvertFromUtf32(input.wScan));
-                    }
-                }
+                _applyTimer.Stop();
             }
+            return;
         }
-        finally
+
+        _applyTimer.Stop();
+        ApplyNow(action);
+        ReplayHeldKeys();
+    }
+
+    private void ApplyNow(CoreAction action)
+    {
+        TextInjector.Apply(action);
+        if (!string.IsNullOrEmpty(action.layout))
         {
-            _injecting = false;
+            _core.SetLayout(action.layout);
+        }
+    }
+
+    private void ReplayHeldKeys()
+    {
+        var replay = _pipeline.TakeReplay();
+        if (replay.Count == 0) return;
+
+        var layout = LayoutSwitcher.CurrentLayout() ?? "en";
+        foreach (var stroke in replay)
+        {
+            // Replay the physical key through the layout that is active AFTER
+            // the replacement, not the character captured before the switch.
+            var text = LayoutMap.FromVirtualKey(
+                stroke.Vk,
+                layout,
+                shift: (NativeMethods.GetAsyncKeyState(NativeMethods.VK_SHIFT) & 0x8000) != 0);
+            if (string.IsNullOrEmpty(text))
+            {
+                text = stroke.Text;
+            }
+            if (string.IsNullOrEmpty(text)) continue;
+
+            TextInjector.TypeText(text);
+            var follow = _core.OnChar(text);
+            if (follow.type is "replace" or "undo")
+            {
+                ApplyNow(follow);
+                layout = LayoutSwitcher.CurrentLayout() ?? follow.layout ?? layout;
+            }
         }
     }
 
@@ -233,13 +230,15 @@ internal sealed class KeyboardHook : IDisposable
         var thread = NativeMethods.GetWindowThreadProcessId(hwnd, out _);
         var hkl = NativeMethods.GetKeyboardLayout(thread);
         var buffer = new StringBuilder(8);
-        // Flag 4: do not change the kernel keyboard state while translating.
         var rc = NativeMethods.ToUnicodeEx(info.vkCode, info.scanCode, state, buffer, buffer.Capacity, 4, hkl);
         if (rc > 0)
         {
             return buffer.ToString();
         }
 
-        return LayoutMap.FromVirtualKey(info.vkCode, LayoutSwitcher.CurrentLayout() ?? "en", shift: (state[NativeMethods.VK_SHIFT] & 0x80) != 0);
+        return LayoutMap.FromVirtualKey(
+            info.vkCode,
+            LayoutSwitcher.CurrentLayout() ?? "en",
+            shift: (state[NativeMethods.VK_SHIFT] & 0x80) != 0);
     }
 }
