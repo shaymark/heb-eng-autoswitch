@@ -8,8 +8,8 @@ macos/**/*.dSYM
 .DS_Store
 
 # Windows
-windows/AutoSwitch/bin/
-windows/AutoSwitch/obj/
+windows/**/bin/
+windows/**/obj/
 windows/AutoSwitch/autoswitch_core.dll
 windows/**/publish/
 
